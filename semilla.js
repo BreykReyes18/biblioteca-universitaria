@@ -1,0 +1,143 @@
+// Datos de prueba ficticios. Títulos, autores, ISBN y personas son inventados.
+// crearSemilla(hoy) devuelve una lista de [ruta, documento] con fechas relativas a "hoy" (AAAA-MM-DD).
+function crearSemilla(hoy) {
+  const dia = n => {
+    const [a, m, d] = hoy.split('-').map(Number);
+    return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
+  };
+  const p4 = n => String(n).padStart(4, '0');
+  const out = [];
+
+  const materias = ['Matemática', 'Programación', 'Física', 'Historia', 'Administración', 'Contabilidad', 'Derecho',
+    'Anatomía', 'Agronomía', 'Estadística', 'Química', 'Literatura', 'Ingeniería Civil', 'Biología Marina'];
+  const mid = {};
+  materias.forEach((n, i) => { mid[n] = 'MAT-' + String(i + 1).padStart(2, '0'); out.push(['materias/' + mid[n], { nombre: n, color: i % 8 }]); });
+  const categorias = ['Texto académico', 'Novela', 'Referencia', 'Tesis', 'Revista'];
+  const cid = {};
+  categorias.forEach((n, i) => { cid[n] = 'CAT-' + String(i + 1).padStart(2, '0'); out.push(['categorias/' + cid[n], { nombre: n }]); });
+
+  out.push(['config/reglas', { Estudiante: { dias: 7, max: 3, renov: 1 }, Docente: { dias: 15, max: 5, renov: 2 } }]);
+  out.push(['config/general', { nombre: 'Biblioteca Universitaria' }]);
+
+  // título, autor, editorial, año, materia, categoría, estante, nivel, stock, mínimo
+  const T = 'Texto académico';
+  const L = [
+    ['Cálculo diferencial para ingeniería', 'Ramiro Altamirano Díaz', 'Editorial Xolotlán', 2019, 'Matemática', T, 'A1', 1, 8, 2],
+    ['Álgebra lineal con aplicaciones', 'Marbely Centeno Ruiz', 'Editorial Xolotlán', 2021, 'Matemática', T, 'A1', 2, 6, 2],
+    ['Ecuaciones diferenciales paso a paso', 'Orlando Zeledón Mairena', 'Ediciones Momotombo', 2018, 'Matemática', T, 'A1', 3, 4, 1],
+    ['Fundamentos de programación en Python', 'Karla Montiel Bravo', 'Ediciones Momotombo', 2023, 'Programación', T, 'B2', 1, 7, 2],
+    ['Estructuras de datos ilustradas', 'Néstor Gaitán Lacayo', 'Ediciones Momotombo', 2022, 'Programación', T, 'B2', 1, 3, 1],
+    ['Bases de datos relacionales', 'Karla Montiel Bravo', 'Editorial Cocibolca', 2020, 'Programación', T, 'B2', 2, 5, 2],
+    ['Sistema web de control académico', 'Joel Urbina Salgado', 'Tesis de grado', 2024, 'Programación', 'Tesis', 'T1', 1, 1, 1],
+    ['Física general: mecánica y calor', 'Leonel Obando Pineda', 'Editorial Xolotlán', 2017, 'Física', T, 'A2', 1, 6, 2],
+    ['Electricidad y magnetismo', 'Leonel Obando Pineda', 'Editorial Xolotlán', 2019, 'Física', T, 'A2', 2, 4, 1],
+    ['Historia de Nicaragua: siglos XIX y XX', 'Teresa Baltodano Mora', 'Editorial Cocibolca', 2016, 'Historia', T, 'C1', 1, 5, 2],
+    ['Rutas del café en el norte', 'Julio Rivera Blandón', 'Editorial Cocibolca', 2014, 'Historia', 'Referencia', 'C1', 2, 2, 1],
+    ['Principios de administración', 'Sandra Lacayo Téllez', 'Ediciones Momotombo', 2020, 'Administración', T, 'D1', 1, 6, 2],
+    ['Gestión del talento humano', 'Sandra Lacayo Téllez', 'Ediciones Momotombo', 2022, 'Administración', T, 'D1', 1, 4, 1],
+    ['Emprender en Centroamérica', 'Mauricio Icaza Solís', 'Revista Istmo', 2025, 'Administración', 'Revista', 'R1', 1, 3, 1],
+    ['Contabilidad de costos', 'Gloria Espinoza Rugama', 'Editorial Xolotlán', 2021, 'Contabilidad', T, 'D2', 1, 5, 2],
+    ['Auditoría financiera básica', 'Gloria Espinoza Rugama', 'Editorial Xolotlán', 2018, 'Contabilidad', T, 'D2', 2, 3, 1],
+    ['Introducción al derecho nicaragüense', 'Álvaro Cuadra Morales', 'Editorial Cocibolca', 2019, 'Derecho', T, 'E1', 1, 4, 1],
+    ['Derecho laboral comentado', 'Álvaro Cuadra Morales', 'Editorial Cocibolca', 2023, 'Derecho', 'Referencia', 'E1', 2, 2, 1],
+    ['Atlas de anatomía humana', 'Xiomara Duarte Lanzas', 'Salud Editores', 2021, 'Anatomía', 'Referencia', 'F1', 1, 2, 1],
+    ['Anatomía para enfermería', 'Xiomara Duarte Lanzas', 'Salud Editores', 2020, 'Anatomía', T, 'F1', 2, 5, 2],
+    ['Suelos y cultivos del trópico seco', 'Benito Aráuz Moncada', 'Editorial Agraria', 2017, 'Agronomía', T, 'G1', 1, 4, 1],
+    ['Manejo integrado de plagas', 'Benito Aráuz Moncada', 'Editorial Agraria', 2022, 'Agronomía', T, 'G1', 2, 3, 1],
+    ['Estadística para la investigación', 'Ivania Chavarría Paz', 'Editorial Xolotlán', 2020, 'Estadística', T, 'A3', 1, 6, 2],
+    ['Química general aplicada', 'Harold Sequeira Tijerino', 'Ediciones Momotombo', 2018, 'Química', T, 'A4', 1, 5, 2],
+    ['Prácticas de laboratorio químico', 'Harold Sequeira Tijerino', 'Ediciones Momotombo', 2019, 'Química', 'Referencia', 'A4', 2, 3, 1],
+    ['La casa frente al volcán', 'Amparo Sandino Leiva', 'Letras del Sur', 2015, 'Literatura', 'Novela', 'H1', 1, 3, 1],
+    ['Cartas desde Solentiname', 'Ernesto Páiz Rocha', 'Letras del Sur', 2012, 'Literatura', 'Novela', 'H1', 1, 2, 1],
+    ['Diseño sismorresistente de viviendas', 'Fátima Largaespada Gómez', 'Editorial Xolotlán', 2022, 'Ingeniería Civil', T, 'B1', 1, 4, 1],
+    ['Topografía para obras viales', 'Róger Matus Flores', 'Editorial Xolotlán', 2016, 'Ingeniería Civil', T, 'B1', 2, 3, 1],
+    ['Arrecifes del Caribe nicaragüense', 'Denise Hodgson Brown', 'Editorial Cocibolca', 2021, 'Biología Marina', 'Referencia', 'G2', 1, 2, 1]
+  ];
+  const libros = {}, movs = {};
+  L.forEach((r, i) => {
+    const id = 'LIB-' + p4(i + 1);
+    const base = '97899999' + p4(i + 1);
+    const s = [...base].reduce((t, c, k) => t + c * (k % 2 ? 3 : 1), 0);
+    libros[id] = { isbn: '978-99999-' + base.slice(8, 9) + '-' + base.slice(9) + '-' + (10 - s % 10) % 10, titulo: r[0], autor: r[1], editorial: r[2], anio: r[3], materia: mid[r[4]], categoria: cid[r[5]], estante: r[6], nivel: r[7], stock: r[8], min: r[9], prest: 0, dan: 0, perd: 0, veces: 0, demo: true };
+    movs[id] = [{ f: dia(-190), tipo: 'Entrada', n: r[8], motivo: 'Inventario inicial', por: null }];
+  });
+
+  // código, nombres, apellidos, carrera o departamento, estado
+  const E = [
+    ['EST-2024-0001', 'María Fernanda', 'López Aguirre', 'Ingeniería en Sistemas', 'Activo'],
+    ['EST-2024-0002', 'Carlos Andrés', 'Mendoza Téllez', 'Ingeniería Civil', 'Activo'],
+    ['EST-2024-0003', 'Scarleth', 'Orozco Vallecillo', 'Medicina', 'Activo'],
+    ['EST-2025-0001', 'Denis Josué', 'Palacios Rizo', 'Administración de Empresas', 'Activo'],
+    ['EST-2025-0002', 'Ana Gabriela', 'Tinoco Membreño', 'Contaduría Pública', 'Activo'],
+    ['EST-2025-0003', 'Wilber', 'Castillo Guido', 'Ingeniería Agronómica', 'Activo'],
+    ['EST-2025-0004', 'Heyling', 'Soza Picado', 'Derecho', 'Activo'],
+    ['EST-2026-0001', 'Kevin Antonio', 'Narváez Lira', 'Ingeniería en Sistemas', 'Activo'],
+    ['EST-2026-0002', 'Tatiana', 'Bermúdez Acuña', 'Enfermería', 'Activo'],
+    ['EST-2026-0003', 'Shanelle', 'Downs Taylor', 'Biología Marina', 'Activo'],
+    ['EST-2026-0004', 'Eliezer', 'Granados Peña', 'Ingeniería Industrial', 'Suspendido'],
+    ['EST-2026-0005', 'Luz Marina', 'Hernández Cano', 'Lengua y Literatura', 'Pendiente'],
+    ['DOC-0001', 'Rosa Argentina', 'Vílchez Morazán', 'Departamento de Matemática', 'Activo'],
+    ['DOC-0002', 'Freddy', 'Cárdenas Ubeda', 'Departamento de Computación', 'Activo'],
+    ['DOC-0003', 'Martha Lorena', 'Salinas Cruz', 'Departamento de Historia', 'Activo'],
+    ['DOC-0004', 'Henry', 'Balladares Ríos', 'Facultad de Ciencias Médicas', 'Activo'],
+    ['DOC-0005', 'Auxiliadora', 'Reyes Toruño', 'Departamento de Química', 'Activo']
+  ];
+  E.forEach((r, i) => {
+    out.push(['lectores/' + r[0], { codigo: r[0], nombres: r[1], apellidos: r[2], tipo: r[0][0] === 'D' ? 'Docente' : 'Estudiante', carrera: r[3], correo: r[0].toLowerCase() + '@correo.example', telefono: '5555-' + p4(100 + i), estado: r[4], alta: r[4] === 'Pendiente' ? dia(-1) : dia(-185 + i), cuenta: false, demo: true }]);
+    out.push(['codigos/' + r[0], { demo: true }]);
+  });
+
+  // lector, libro, día de entrega, estado, día de devolución, condición. Ordenados por fecha.
+  const P = [
+    ['EST-2024-0001', 4, -160, 'D', -154, 'Bueno'],
+    ['DOC-0001', 1, -148, 'D', -136, 'Bueno'],
+    ['EST-2024-0002', 28, -121, 'D', -115, 'Bueno'],
+    ['EST-2024-0003', 19, -96, 'D', -88, 'Dañado'],
+    ['EST-2025-0001', 12, -90, 'D', -84, 'Bueno'],
+    ['EST-2026-0001', 4, -63, 'D', -57, 'Bueno'],
+    ['EST-2025-0002', 15, -58, 'D', -52, 'Bueno'],
+    ['EST-2024-0001', 1, -34, 'D', -28, 'Bueno'],
+    ['DOC-0003', 10, -30, 'D', -17, 'Bueno'],
+    ['DOC-0004', 19, -19, 'P'],
+    ['EST-2025-0003', 21, -12, 'P'],
+    ['EST-2025-0004', 17, -9, 'P'],
+    ['DOC-0001', 23, -13, 'P'],
+    ['EST-2025-0001', 4, -6, 'P'],
+    ['EST-2024-0002', 1, -5, 'P'],
+    ['DOC-0002', 4, -6, 'P'],
+    ['EST-2024-0001', 7, -3, 'P'],
+    ['EST-2024-0001', 1, -3, 'P'],
+    ['EST-2024-0001', 4, -2, 'P'],
+    ['DOC-0003', 27, -1, 'P'],
+    ['EST-2026-0001', 5, -1, 'S'],
+    ['EST-2026-0002', 20, 0, 'S']
+  ].sort((a, b) => a[2] - b[2]);
+  const cont = {};
+  P.forEach(([lector, nl, d, e, dv, cond]) => {
+    const y = dia(d).slice(0, 4), libro = 'LIB-' + p4(nl), b = libros[libro];
+    cont['o' + y] = (cont['o' + y] || 0) + 1;
+    const orden = 'ORD-' + y + '-' + p4(cont['o' + y]);
+    const doc = { orden, lector, libro, estado: { D: 'Devuelto', P: 'Prestado', S: 'Solicitado' }[e], pedido: dia(d), renov: 0, por: null, demo: true };
+    if (e !== 'S') {
+      doc.entrega = dia(d); doc.limite = dia(d + (lector[0] === 'D' ? 15 : 7)); b.veces++;
+      movs[libro].push({ f: dia(d), tipo: 'Préstamo', n: 1, motivo: orden, por: null });
+      if (e === 'P') b.prest++;
+    }
+    if (e === 'D') {
+      doc.devuelto = dia(dv); doc.condicion = cond;
+      movs[libro].push({ f: dia(dv), tipo: 'Devolución', n: 1, motivo: orden + ' · ' + cond.toLowerCase(), por: null });
+      if (cond === 'Dañado') b.dan++;
+    }
+    out.push(['prestamos/' + orden, doc]);
+  });
+  const extra = [[24, 'Pérdida', 1, -70, 'Ejemplar extraviado en sala', 'perd'], [9, 'Daño', 1, -44, 'Hojas sueltas', 'dan'], [13, 'Entrada', 2, -40, 'Donación', 'stock']];
+  extra.forEach(([n, tipo, c, d, motivo, k]) => { const id = 'LIB-' + p4(n); libros[id][k] += c; movs[id].push({ f: dia(d), tipo, n: c, motivo, por: null }); });
+
+  for (const id in libros) {
+    out.push(['libros/' + id, libros[id]]);
+    out.push(['movimientos/' + id, { items: movs[id].sort((a, b) => a.f < b.f ? -1 : a.f > b.f ? 1 : 0), demo: true }]);
+  }
+  out.push(['contadores/ops', cont]);
+  return out;
+}
+if (typeof module !== 'undefined') module.exports = crearSemilla;
