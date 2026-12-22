@@ -38,6 +38,7 @@ main{padding:clamp(18px,3vw,36px) clamp(16px,3vw,40px) 60px;max-width:1320px;wid
 #view{display:grid;gap:22px;align-content:start}#view.in{animation:sube .28s ease-out}
 @keyframes sube{from{opacity:0;transform:translateY(10px)}}
 #nav #masb{display:none}
+#pie{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);color:var(--mute);font-size:14px;text-align:center}
 @media(max-width:880px){#app{display:block}#side{position:fixed;inset:auto 0 0;height:auto;z-index:20;padding:4px 6px max(4px,env(safe-area-inset-bottom,0px));flex-direction:row;overflow:visible}#marca,#quien{display:none}
 #nav{display:flex;width:100%;gap:2px}#nav button{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;justify-content:center;position:relative}#nav button.x{display:none}#masb{display:flex!important}#nav i{position:absolute;top:2px;left:55%;font-size:12px;padding:0 6px}main{padding-bottom:110px}}
 </style>
@@ -47,7 +48,7 @@ main{padding:clamp(18px,3vw,36px) clamp(16px,3vw,40px) 60px;max-width:1320px;wid
   <nav id="nav" aria-label="Secciones"></nav>
   <div id="quien"></div>
 </aside>
-<main><div id="view"><h1>Abriendo la biblioteca…</h1><p class="mute">Cargando catálogo y permisos.</p></div></main>
+<main><div id="view"><h1>Abriendo la biblioteca…</h1><p class="mute">Cargando catálogo y permisos.</p></div><footer id="pie">© 2026 · Creado por Ing. Brandon Isaac Cruz Reyes</footer></main>
 </div>
 
 <style>

@@ -27,3 +27,7 @@ No necesita instalación ni compilación. También se puede abrir `index.html` d
 - «Ver como lector» muestra la vista de estudiante o docente.
 - En Configuración se pueden borrar o restaurar los datos de prueba.
 - No tiene inicio de sesión ni base de datos compartida, así que no debe usarse con datos reales.
+
+## Autor
+
+© 2026 · Creado por Ing. Brandon Isaac Cruz Reyes
