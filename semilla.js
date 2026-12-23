@@ -119,19 +119,20 @@ function crearSemilla(hoy) {
     ['EST-2026-0002', 20, 0, 'S']
   ].sort((a, b) => a[2] - b[2]);
   const cont = {};
-  P.forEach(([lector, nl, d, e, dv, cond]) => {
+  const reloj = (i, d) => (d ? String(8 + i * 5 % 9) : '7').padStart(2, '0') + ':' + String((i * 13 + 6) % 60).padStart(2, '0');
+  P.forEach(([lector, nl, d, e, dv, cond], i) => {
     const y = dia(d).slice(0, 4), libro = 'LIB-' + p4(nl), b = libros[libro];
     cont['o' + y] = (cont['o' + y] || 0) + 1;
     const orden = 'ORD-' + y + '-' + p4(cont['o' + y]);
-    const doc = { orden, lector, libro, estado: { D: 'Devuelto', P: 'Prestado', S: 'Solicitado' }[e], pedido: dia(d), renov: 0, servicio: 'SER-05', por: null, demo: true };
+    const doc = { orden, lector, libro, estado: { D: 'Devuelto', P: 'Prestado', S: 'Solicitado' }[e], pedido: dia(d), pedidoH: reloj(i, d), renov: 0, servicio: 'SER-05', por: null, demo: true };
     if (e !== 'S') {
-      doc.entrega = dia(d); doc.limite = dia(d + (lector[0] === 'D' ? 15 : 7)); b.veces++;
-      movs[libro].push({ f: dia(d), tipo: 'Préstamo', n: 1, motivo: orden, por: null });
+      doc.entrega = dia(d); doc.entregaH = reloj(i, d); doc.limite = dia(d + (lector[0] === 'D' ? 15 : 7)); b.veces++;
+      movs[libro].push({ f: dia(d), h: reloj(i, d), tipo: 'Préstamo', n: 1, motivo: orden, por: null });
       if (e === 'P') b.prest++;
     }
     if (e === 'D') {
-      doc.devuelto = dia(dv); doc.condicion = cond;
-      movs[libro].push({ f: dia(dv), tipo: 'Devolución', n: 1, motivo: orden + ' · ' + cond.toLowerCase(), por: null });
+      doc.devuelto = dia(dv); doc.devueltoH = reloj(i + 4, dv); doc.condicion = cond;
+      movs[libro].push({ f: dia(dv), h: reloj(i + 4, dv), tipo: 'Devolución', n: 1, motivo: orden + ' · ' + cond.toLowerCase(), por: null });
       if (cond === 'Dañado') b.dan++;
     }
     out.push(['prestamos/' + orden, doc]);
@@ -151,7 +152,7 @@ function crearSemilla(hoy) {
   const orden = [0, 2, 9, 0, 3, 5, 4, 1, 0, 6, 9, 8, 2, 0, 5, 3, 7, 0, 9, 4, 1, 0, 6, 5, 2, 8, 0, 3], dias = {};
   orden.forEach((sv, i) => {
     const prof = i % 7 === 5, g = prof ? doc[i % 2] : G[i * 3 % 10], d = dia(-Math.floor((orden.length - 1 - i) * .75));
-    (dias[d] ||= []).push({ id: 'demo' + i, f: d, h: String(8 + i * 5 % 9).padStart(2, '0') + ':' + String(i * 17 % 60).padStart(2, '0'), nombre: g[0], tipo: prof ? 'Docente' : 'Estudiante', carnet: prof ? 'N/A' : 'EST-' + (2023 + i * 3 % 10 % 4) + '-' + p4(200 + i * 3 % 10), edad: g[2], sexo: g[1] === 'F' ? 'Femenino' : 'Masculino', servicio: 'SER-' + String(sv + 1).padStart(2, '0'), titulo: sv === 0 || sv === 4 ? L[i * 5 % 30][0] : '', carrera: carreras[prof ? i % 2 ? 7 : 10 : i * 3 % 10], por: null, demo: true });
+    (dias[d] ||= []).push({ id: 'demo' + i, f: d, h: String(d === hoy ? 7 : 8 + i * 5 % 9).padStart(2, '0') + ':' + String(i * 17 % 60).padStart(2, '0'), nombre: g[0], tipo: prof ? 'Docente' : 'Estudiante', carnet: prof ? 'N/A' : 'EST-' + (2023 + i * 3 % 10 % 4) + '-' + p4(200 + i * 3 % 10), edad: g[2], sexo: g[1] === 'F' ? 'Femenino' : 'Masculino', servicio: 'SER-' + String(sv + 1).padStart(2, '0'), titulo: sv === 0 || sv === 4 ? L[i * 5 % 30][0] : '', carrera: carreras[prof ? i % 2 ? 7 : 10 : i * 3 % 10], por: null, demo: true });
   });
   for (const d in dias) out.push(['atenciones/' + d, { items: dias[d] }]);
   out.push(['contadores/ops', cont]);

@@ -13,6 +13,7 @@ window.BIBLIOTECA_LOCAL = true;
   // Completa en datos guardados antes lo que ahora pide el préstamo
   const base = Object.fromEntries(crearSemilla(hoy));
   for (const r in T) {
+    if (r.startsWith('prestamos/') && T[r].demo && !T[r].pedidoH && base[r]?.lector === T[r].lector && base[r].libro === T[r].libro) for (const k of ['pedidoH', 'entregaH', 'devueltoH']) if (base[r][k] && T[r][k.slice(0, -1)]) T[r][k] = base[r][k];
     if (r.startsWith('servicios/') && T[r].modo === undefined) T[r].modo = base[r]?.modo || '';
     if (r.startsWith('lectores/') && T[r].demo && !T[r].edad && base[r]) Object.assign(T[r], { edad: base[r].edad, sexo: base[r].sexo, carrera: base[r].carrera });
   }
