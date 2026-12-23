@@ -15,7 +15,7 @@ const tx = (v, n = 120) => String(v ?? '').trim().slice(0, n);
 
 // Datos en memoria, alimentados por las suscripciones a la base de datos
 const D = { libros: {}, materias: {}, categorias: {}, codigos: {}, config: {}, lectores: {}, registros: {}, prestamos: {}, movimientos: {}, solicitudes: {}, personal: {}, servicios: {}, carreras: {}, atenciones: {}, usos: {}, uso: {}, mio: {}, reg: null, mis: [], sol: {} };
-let S = { v: '', lector: false, cat: { q: '', mat: '', categ: '', disp: '', ord: 'titulo' }, pre: { tab: 'activos', q: '', n: 60 }, mos: { cod: '', q: '', libro: '' }, usu: { q: '', est: '' }, inv: { q: '', f: '' }, ser: { q: '', s: '', n: 60 }, rep: { tipo: 'vencidos', a: '', b: '' } };
+let S = { v: '', lector: false, cat: { q: '', mat: '', categ: '', disp: '', ord: 'titulo' }, pre: { tab: 'activos', q: '', n: 60 }, mos: { cod: '', q: '', libro: '', ser: '', edad: '', sexo: '', para: '' }, usu: { q: '', est: '' }, inv: { q: '', f: '' }, ser: { q: '', s: '', n: 60 }, rep: { tipo: 'vencidos', a: '', b: '' } };
 let db, user, descargas, yo = { id: null, name: '' }, admin = false, staff = false, listo = false, modalAct = null, nombres = {};
 const esStaff = () => staff && !S.lector, esAdmin = () => admin && !S.lector;
 
@@ -99,7 +99,7 @@ async function recuenta(libro, p, extra = {}) {
 async function espejo(k, p) {
   if (!D.lectores[k]?.cuenta) return;
   const t = await busca('prestamos', 'lector', k); if (p) t[p.orden] = p;
-  await pon('mis/' + k, { ordenes: Object.values(t).sort((a, b) => a.orden < b.orden ? 1 : -1).slice(0, 200).map(x => ({ orden: x.orden, libro: x.libro, titulo: titB(x.libro), estado: x.estado, pedido: x.pedido, entrega: x.entrega || '', limite: x.limite || '', devuelto: x.devuelto || '', renov: x.renov || 0, motivo: x.motivo || '', sol: x.sol || '' })) });
+  await pon('mis/' + k, { ordenes: Object.values(t).sort((a, b) => a.orden < b.orden ? 1 : -1).slice(0, 200).map(x => ({ orden: x.orden, libro: x.libro, titulo: titB(x.libro), servicio: serP(x), estado: x.estado, pedido: x.pedido, entrega: x.entrega || '', limite: x.limite || '', devuelto: x.devuelto || '', renov: x.renov || 0, motivo: x.motivo || '', sol: x.sol || '' })) });
 }
 
 function bloqueo(l, b, ps) {
@@ -113,15 +113,19 @@ function bloqueo(l, b, ps) {
   if (b && disp(b) <= 0) return 'No quedan ejemplares disponibles de este libro.';
   return '';
 }
-const prestar = ({ lector, libro, sol, orden }) => turno(async () => {
+const prestar = ({ lector, libro, sol, orden, servicio, edad, sexo }) => turno(async () => {
+  const ser = D.servicios[servicio]; if (!ser || !modo(ser)) falla('Elige el tipo de servicio del préstamo.');
+  edad = edadOk(edad); if (!SEXO.some(s => s[0] === sexo)) falla('Elige el sexo.');
   const [l, b, ps, prev] = [await lee('lectores/' + lector), await lee('libros/' + libro), Object.values(await busca('prestamos', 'lector', lector)), orden ? await lee('prestamos/' + orden) : null];
   if (!b) falla('Ese libro ya no está en el catálogo.');
   if (orden && prev?.estado !== 'Solicitado') falla('Esta solicitud ya fue atendida.');
   if (sol && ps.some(p => p.sol === sol)) falla('Esta solicitud ya fue atendida.');
   const m = bloqueo(l, { id: libro, ...b }, ps); if (m) falla(m);
   const o = orden || await numOrden(), h = hoy();
-  const p = { pedido: h, ...prev, orden: o, lector, libro, estado: 'Prestado', entrega: h, limite: mas(h, regla(l.tipo).dias), renov: 0, por: yo.id, ...(sol ? { sol, pedido: tx(D.solicitudes[lector]?.items?.[sol]?.f, 10) || h } : {}), ...(l.demo || b.demo ? { demo: true } : {}) };
+  const p = { pedido: h, ...prev, orden: o, lector, libro, estado: 'Prestado', entrega: h, limite: venceEl(ser, l.tipo), renov: 0, servicio, por: yo.id, ...(sol ? { sol, pedido: tx(D.solicitudes[lector]?.items?.[sol]?.f, 10) || h } : {}), ...(l.demo || b.demo ? { demo: true } : {}) };
   await pon('prestamos/' + o, p); await recuenta(libro, p); await anota(libro, { tipo: 'Préstamo', n: 1, motivo: o }); await espejo(lector, p);
+  if (l.edad !== edad || l.sexo !== sexo) await cambia('lectores/' + lector, { edad, sexo });
+  await guardaAt({ id: idNuevo(), f: h, h: hora(), nombre: nomL(l), tipo: l.tipo, carnet: l.codigo, edad, sexo, servicio, titulo: b.titulo, carrera: l.carrera, por: yo.id, orden: o, ...(p.demo ? { demo: true } : {}) });
   return p;
 });
 const rechazar = ({ lector, libro, sol, orden }, motivo) => turno(async () => {
@@ -141,6 +145,7 @@ const devolver = (o, cond, nota) => turno(async () => {
 const renovar = o => turno(async () => {
   const q = await lee('prestamos/' + o), l = D.lectores[q?.lector], r = regla(l?.tipo);
   if (q?.estado !== 'Prestado') falla('Esta orden ya fue devuelta.');
+  if (modo(D.servicios[q.servicio]) === 'sala') falla('El uso en sala se devuelve el mismo día y no se renueva.');
   if (est(q) === 'Vencido') falla('No se puede renovar un préstamo vencido.');
   if (l?.estado !== 'Activo') falla('El lector no está activo.');
   if ((q.renov || 0) >= r.renov) falla(`Ya usó ${r.renov === 1 ? 'su única renovación' : 'sus ' + r.renov + ' renovaciones'}.`);
@@ -162,8 +167,8 @@ const mover = (id, tipo, n, motivo) => turno(async () => {
 
 // Solicitudes: las que envían los lectores con cuenta y las que ya son orden
 function solicitudes() {
-  const hechas = new Set(loans().map(p => p.sol).filter(Boolean)), r = loans().filter(p => p.estado === 'Solicitado').map(p => ({ lector: p.lector, libro: p.libro, f: p.pedido, orden: p.orden }));
-  for (const [u, d] of Object.entries(D.solicitudes)) for (const [sol, i] of Object.entries(d.items || {})) if (!hechas.has(sol) && D.libros[i?.libro] && D.lectores[u]) r.push({ lector: u, libro: i.libro, f: tx(i.f, 10), sol });
+  const hechas = new Set(loans().map(p => p.sol).filter(Boolean)), r = loans().filter(p => p.estado === 'Solicitado').map(p => ({ lector: p.lector, libro: p.libro, f: p.pedido, orden: p.orden, servicio: p.servicio || '' }));
+  for (const [u, d] of Object.entries(D.solicitudes)) for (const [sol, i] of Object.entries(d.items || {})) if (!hechas.has(sol) && D.libros[i?.libro] && D.lectores[u]) r.push({ lector: u, libro: i.libro, f: tx(i.f, 10), sol, servicio: tx(i.servicio), edad: tx(i.edad, 3), sexo: tx(i.sexo) });
   return r.sort((a, b) => a.f < b.f ? -1 : 1);
 }
 const regsPend = () => arr(D.registros).filter(r => !D.lectores[r.id] && !r.devuelto);
@@ -173,13 +178,21 @@ const misPend = () => Object.entries(D.sol).filter(([k]) => !D.mis.some(o => o.s
 const nomS = id => D.servicios[id]?.nombre || 'Servicio eliminado';
 const servs = () => arr(D.servicios).sort((x, y) => (x.orden ?? 99) - (y.orden ?? 99) || x.nombre.localeCompare(y.nombre, 'es'));
 const atenciones = () => [...Object.entries(D.atenciones).flatMap(([d, x]) => (x.items || []).map(i => ({ ...i, doc: 'atenciones/' + d }))), ...Object.entries(D.usos).flatMap(([u, x]) => Object.entries(x.items || {}).map(([id, i]) => ({ ...i, id, doc: 'usos/' + u })))].map(i => ({ ...i, f: tx(i.f, 10), h: tx(i.h, 5) })).sort((x, y) => x.f + x.h < y.f + y.h ? 1 : -1);
+// Modo de un servicio: 'casa' y 'sala' prestan un libro; vacío solo deja registro
+const modo = s => s ? s.modo ?? (s.prestamo ? 'casa' : '') : '';
+const conLibro = () => servs().filter(modo);
+const serP = p => nomS(p.servicio || servs().find(s => modo(s) === 'casa')?.id);
+const venceEl = (s, t) => modo(s) === 'sala' ? hoy() : mas(hoy(), regla(t).dias);
+const SEXO = [['Masculino', 'Masculino'], ['Femenino', 'Femenino']];
 const hora = () => { const d = new Date(); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
 const idNuevo = () => 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-const atiende = x => turno(async () => {
+async function guardaAt(x) {
   let k = hoy(), n = 1, d; while ((d = await lee('atenciones/' + k))?.items?.length >= 600) k = hoy() + '-' + ++n;
   await pon('atenciones/' + k, { items: [...d?.items || [], x] });
-});
-const camposS = (x, propio) => `<fieldset class="serv"><legend>Tipo de servicio</legend>${servs().map(s => `<label><input type="radio" id="sv-${esc(s.id)}" name="servicio" value="${esc(s.id)}" required><span>${esc(s.nombre)}</span></label>`).join('')}</fieldset><div class="grid2"><label>Carnet<input id="s-carnet" name="carnet" required maxlength="20" placeholder="Docentes: N/A" value="${esc(x.codigo)}"></label><label>Nombre completo<input id="s-nombre" name="nombre" required maxlength="100" value="${esc(x.nombres ? x.nombres + ' ' + x.apellidos : '')}"></label><label>Tipo de participante<select id="s-tipo" name="tipo" required>${opc([['Estudiante', 'Estudiante'], ['Docente', 'Docente']], x.tipo, 'Elige')}</select></label><label>Carrera<select id="s-carrera" name="carrera" required>${opcCar(x.carrera)}</select></label><label>Edad<input id="s-edad" name="edad" type="number" min="1" max="120" required inputmode="numeric"></label><label>Sexo<select id="s-sexo" name="sexo" required>${opc([['Masculino', 'Masculino'], ['Femenino', 'Femenino']], '', 'Elige')}</select></label></div><label>Título del libro (si aplica)<input id="s-titulo" name="titulo" maxlength="140" list="s-lib" autocomplete="off"></label><datalist id="s-lib">${arr(D.libros).map(b => `<option value="${esc(b.titulo)}">`).join('')}</datalist><button class="b p">${propio ? 'Registrar mi uso' : 'Registrar servicio'}</button>`;
+}
+const atiende = x => turno(() => guardaAt(x));
+const campo = { edad: (id, v, e = 'required') => `<label>Edad<input id="${id}" name="edad" type="number" min="1" max="120" inputmode="numeric" value="${esc(v)}" ${e}></label>`, sexo: (id, v, e = 'required') => `<label>Sexo<select id="${id}" name="sexo" ${e}>${opc(SEXO, v, 'Elige')}</select></label>`, servicio: (id, v, l, e = 'required') => `<label>Tipo de servicio<select id="${id}" name="servicio" ${e}>${opc(l.map(s => [s.id, s.nombre]), v, 'Elige')}</select></label>` };
+const camposS = (x, propio) => `<div class="grid2"><label>Nombre completo<input id="s-nombre" name="nombre" required maxlength="100" value="${esc(x.nombres ? x.nombres + ' ' + x.apellidos : '')}"></label><label>Tipo de participante<select id="s-tipo" name="tipo" required>${opc([['Estudiante', 'Estudiante'], ['Docente', 'Docente']], x.tipo, 'Elige')}</select></label><label>Carnet (si es docente, N/A)<input id="s-carnet" name="carnet" required maxlength="20" value="${esc(x.codigo)}"></label>${campo.edad('s-edad', x.edad)}${campo.sexo('s-sexo', x.sexo)}</div><fieldset class="serv"><legend>Tipo de servicio</legend>${servs().map(s => `<label><input type="radio" id="sv-${esc(s.id)}" name="servicio" value="${esc(s.id)}" required><span>${esc(s.nombre)}</span></label>`).join('')}</fieldset><label>Título del libro (si aplica)<input id="s-titulo" name="titulo" maxlength="140" list="s-lib" autocomplete="off"></label><datalist id="s-lib">${arr(D.libros).map(b => `<option value="${esc(b.titulo)}">`).join('')}</datalist><label>Carrera<select id="s-carrera" name="carrera" required>${opcCar(x.carrera)}</select></label><button class="b p">${propio ? 'Registrar mi uso' : 'Registrar servicio'}</button>`;
 const opcCar = v => { const l = lista(D.carreras).map(c => [c[1], c[1]]); if (v && !l.some(c => c[0] === v)) l.push([v, v]); return opc(l, v, 'Elige'); };
 
 // Navegación
@@ -209,7 +222,7 @@ const cab = (t, s, b = '') => `<div class="row sp"><div style="flex:1 1 260px"><
 
 const filaP = (p, quien = true) => {
   const e = est(p), l = D.lectores[p.lector];
-  return `<tr><td class="num"><b>${esc(p.orden)}</b></td>${quien ? `<td>${esc(nomL(l))}<br><span class="mute sm">${esc(l?.codigo || '')}</span></td>` : ''}<td>${esc(titB(p.libro))}</td><td>${tagE(e)}</td><td>${p.estado === 'Prestado' ? fch(p.limite) + '<br>' + plazo(p) : p.estado === 'Devuelto' ? fch(p.devuelto) + '<br><span class="mute sm">' + esc(p.condicion) + '</span>' : esc(p.motivo || fch(p.pedido))}</td><td><div class="row" style="gap:6px">${p.estado === 'Prestado' ? `<button class="b s p" data-a="m:devolver:${esc(p.orden)}">Devolver</button>${e === 'Vencido' ? '' : `<button class="b s" data-a="renovar:${esc(p.orden)}">Renovar</button>`}` : ''}${p.entrega ? `<button class="b s" data-a="m:recibo:${esc(p.orden)}">Comprobante</button>` : ''}</div></td></tr>`;
+  return `<tr><td class="num"><b>${esc(p.orden)}</b></td>${quien ? `<td>${esc(nomL(l))}<br><span class="mute sm">${esc(l?.codigo || '')}</span></td>` : ''}<td>${esc(titB(p.libro))}<br><span class="mute sm">${esc(serP(p))}</span></td><td>${tagE(e)}</td><td>${p.estado === 'Prestado' ? fch(p.limite) + '<br>' + plazo(p) : p.estado === 'Devuelto' ? fch(p.devuelto) + '<br><span class="mute sm">' + esc(p.condicion) + '</span>' : esc(p.motivo || fch(p.pedido))}</td><td><div class="row" style="gap:6px">${p.estado === 'Prestado' ? `<button class="b s p" data-a="m:devolver:${esc(p.orden)}">Devolver</button>${e === 'Vencido' || modo(D.servicios[p.servicio]) === 'sala' ? '' : `<button class="b s" data-a="renovar:${esc(p.orden)}">Renovar</button>`}` : ''}${p.entrega ? `<button class="b s" data-a="m:recibo:${esc(p.orden)}">Comprobante</button>` : ''}</div></td></tr>`;
 };
 const tablaP = (r, q = true) => `<div class="scroll"><table class="stack"><thead><tr><th>Orden</th>${q ? '<th>Lector</th>' : ''}<th>Libro</th><th>Estado</th><th>Fecha</th><th></th></tr></thead><tbody>${r.map(p => filaP(p, q)).join('')}</tbody></table></div>`;
 const nuevo = (a, b) => a.orden < b.orden ? 1 : -1;
@@ -244,9 +257,11 @@ const V = {
     }
   },
   prestamos: {
-    marco: () => cab('Préstamos y devoluciones', '') + `<section class="caja"><h2>Nuevo préstamo</h2><div class="most"><div style="display:grid;gap:12px;align-content:start"><label>Código o nombre del lector<input id="mc" autocomplete="off" placeholder="EST-2026-0001" value="${esc(S.mos.cod)}" data-s="mos.cod"></label><div id="mf"></div></div><div style="display:grid;gap:12px;align-content:start"><label>Libro<input id="mq" type="search" autocomplete="off" placeholder="Título, autor o código" value="${esc(S.mos.q)}" data-s="mos.q"></label><div id="mr"></div></div></div><div id="mx"></div></section><div class="row sp"><div class="seg" id="pt"></div><input id="pq" type="search" style="max-width:320px" placeholder="Buscar orden, lector o libro" aria-label="Buscar en las órdenes" value="${esc(S.pre.q)}" data-s="pre.q"></div><div class="caja" id="pl"></div>`,
+    marco: () => cab('Préstamos y devoluciones', '') + `<section class="caja"><h2>Nuevo préstamo</h2><div class="most"><div style="display:grid;gap:12px;align-content:start"><label>Código o nombre del lector<input id="mc" autocomplete="off" placeholder="EST-2026-0001" value="${esc(S.mos.cod)}" data-s="mos.cod"></label><div id="mf"></div><div class="grid2">${campo.edad('me', S.mos.edad, 'data-s="mos.edad"')}${campo.sexo('ms2', S.mos.sexo, 'data-s="mos.sexo"')}</div></div><div style="display:grid;gap:12px;align-content:start">${campo.servicio('mt', S.mos.ser, servs(), 'data-s="mos.ser"')}<label><span id="ml">Libro</span><input id="mq" type="search" autocomplete="off" placeholder="Título, autor o código" value="${esc(S.mos.q)}" data-s="mos.q"></label><div id="mr"></div></div></div><div id="mx"></div></section><div class="row sp"><div class="seg" id="pt"></div><input id="pq" type="search" style="max-width:320px" placeholder="Buscar orden, lector o libro" aria-label="Buscar en las órdenes" value="${esc(S.pre.q)}" data-s="pre.q"></div><div class="caja" id="pl"></div>`,
     pinta() {
-      const m = S.mos, l = lectorDe(m.cod), b = D.libros[m.libro] && { id: m.libro, ...D.libros[m.libro] }, c = m.cod.trim();
+      const m = S.mos, l = lectorDe(m.cod), ser = D.servicios[m.ser], md = modo(ser), b = D.libros[m.libro] && { id: m.libro, ...D.libros[m.libro] }, c = m.cod.trim();
+      if (l && m.para !== l.id) { m.para = l.id; $('#me').value = m.edad = l.edad ?? ''; $('#ms2').value = m.sexo = l.sexo ?? ''; }
+      $('#ml').textContent = ser && !md ? 'Título del libro (si aplica)' : 'Libro';
       let h = '<p class="mute sm">Escribe el código para ver la ficha del lector.</p>';
       if (l) {
         const a = deL(l.id).filter(p => p.estado === 'Prestado'), x = bloqueo(l, null, deL(l.id));
@@ -256,14 +271,14 @@ const V = {
         h = s.length ? s.map(z => `<button class="pick" data-a="elige:${esc(z.codigo)}"><div></div><div><b>${esc(nomL(z))}</b><br><span class="mute sm">${esc(z.codigo)} · ${esc(z.tipo)}</span></div></button>`).join('') : `<div class="aviso">No existe un lector con «${esc(c)}». Debe registrarse antes de llevarse un libro.</div><button class="b" data-a="m:lector:nuevo ${esc(c)}">Registrar lector</button>`;
       }
       pon1('#mf', h);
-      const q = norm(m.q), r = b ? [b] : q ? arr(D.libros).filter(z => norm([z.titulo, z.autor, z.id, z.isbn].join(' ')).includes(q)).slice(0, 5) : [];
-      pon1('#mr', r.map(z => `<button class="pick" data-a="libro:${esc(z.id)}" aria-pressed="${z.id === m.libro}">${port(z, 'mini')}<div><b>${esc(z.titulo)}</b><br><span class="mute sm">${esc(z.id)} · Estante ${esc(z.estante)}, nivel ${esc(z.nivel)}</span></div>${tag(...estB(z))}</button>`).join('') || `<p class="mute sm">${q ? 'Ningún libro coincide.' : 'Busca y elige el libro.'}</p>`);
-      const x = l && b ? bloqueo(l, b, deL(l.id)) : '';
-      pon1('#mx', !l || !b ? '' : x ? `<div class="aviso mal">${esc(x)}</div>` : `<div class="aviso ok row sp"><span>Fecha límite: <b>${fch(mas(hoy(), regla(l.tipo).dias))}</b> (${regla(l.tipo).dias} días)</span><button class="b p" id="conf" data-a="presta">Confirmar préstamo</button></div>`);
+      const q = norm(m.q), r = ser && !md ? [] : b ? [b] : q ? arr(D.libros).filter(z => norm([z.titulo, z.autor, z.id, z.isbn].join(' ')).includes(q)).slice(0, 5) : [];
+      pon1('#mr', r.map(z => `<button class="pick" data-a="libro:${esc(z.id)}" aria-pressed="${z.id === m.libro}">${port(z, 'mini')}<div><b>${esc(z.titulo)}</b><br><span class="mute sm">${esc(z.id)} · Estante ${esc(z.estante)}, nivel ${esc(z.nivel)}</span></div>${tag(...estB(z))}</button>`).join('') || `<p class="mute sm">${ser && !md ? 'Este servicio no presta libro, solo queda registrado.' : q ? 'Ningún libro coincide.' : 'Busca y elige el libro.'}</p>`);
+      const x = l && b && (md || !ser) ? bloqueo(l, b, deL(l.id)) : '', faltan = [!ser && 'el tipo de servicio', !m.edad && 'la edad', !m.sexo && 'el sexo', (md || !ser) && !b && 'el libro'].filter(Boolean);
+      pon1('#mx', !l ? '' : x ? `<div class="aviso mal">${esc(x)}</div>` : faltan.length ? `<div class="aviso">Falta ${faltan.length > 1 ? faltan.slice(0, -1).join(', ') + ' y ' + faltan.at(-1) : faltan[0]}.</div>` : !md ? `<div class="aviso ok row sp"><span>${esc(ser.nombre)}</span><button class="b p" id="conf" data-a="sirve">Registrar servicio</button></div>` : `<div class="aviso ok row sp"><span>${esc(ser.nombre)}<br>${md === 'sala' ? 'Uso en sala: <b>se devuelve hoy</b>' : `Fecha límite: <b>${fch(venceEl(ser, l.tipo))}</b> (${regla(l.tipo).dias} días)`}</span><button class="b p" id="conf" data-a="presta">Confirmar préstamo</button></div>`);
       const P = loans(), sol = solicitudes(), t = S.pre.tab, act = P.filter(p => p.estado === 'Prestado'), ven = act.filter(p => est(p) === 'Vencido');
       pon1('#pt', [['activos', 'Prestados', act.length], ['vencidos', 'Vencidos', ven.length], ['solicitudes', 'Solicitudes', sol.length], ['historial', 'Historial', P.length]].map(([k, n, c]) => `<button data-a="pre:${k}" aria-pressed="${t === k}">${n} <span class="num">${c}</span></button>`).join(''));
       const pq = norm(S.pre.q), ok = p => !pq || norm([p.orden, nomL(D.lectores[p.lector]), D.lectores[p.lector]?.codigo, titB(p.libro)].join(' ')).includes(pq);
-      if (t === 'solicitudes') return pon1('#pl', sol.filter(ok).map(s => { const L = D.lectores[s.lector], z = bloqueo(L, { id: s.libro, ...D.libros[s.libro] }, deL(s.lector)), a = esc(s.orden || s.lector + ' ' + s.sol); return `<div class="li" style="flex-wrap:wrap"><div style="flex:1 1 260px"><b>${esc(titB(s.libro))}</b> ${tagE('Solicitado')}<br><span class="mute sm">${esc(nomL(L))} · ${esc(L?.codigo)} · ${fch(s.f)}${s.orden ? ' · ' + esc(s.orden) : ''}</span>${z ? `<div class="aviso mal sm" style="margin-top:6px">${esc(z)}</div>` : ''}</div><div class="row"><button class="b s p" ${z ? 'disabled' : ''} data-a="entrega:${a}">Entregar</button><button class="b s d" data-a="m:rechazar:${a}">Rechazar</button></div></div>`; }).join('') || vacio('No hay solicitudes', 'Los pedidos de los lectores llegarán aquí.'));
+      if (t === 'solicitudes') return pon1('#pl', sol.filter(ok).map(s => { const L = D.lectores[s.lector], z = bloqueo(L, { id: s.libro, ...D.libros[s.libro] }, deL(s.lector)), a = esc(s.orden || s.lector + ' ' + s.sol); return `<div class="li" style="flex-wrap:wrap"><div style="flex:1 1 260px"><b>${esc(titB(s.libro))}</b> ${tagE('Solicitado')}<br><span class="mute sm">${esc(nomL(L))} · ${esc(L?.codigo)} · ${fch(s.f)}${s.orden ? ' · ' + esc(s.orden) : ''}${s.servicio ? '<br>' + esc(nomS(s.servicio)) : ''}</span>${z ? `<div class="aviso mal sm" style="margin-top:6px">${esc(z)}</div>` : ''}</div><div class="row"><button class="b s p" ${z ? 'disabled' : ''} data-a="m:entregar:${a}">Entregar</button><button class="b s d" data-a="m:rechazar:${a}">Rechazar</button></div></div>`; }).join('') || vacio('No hay solicitudes', 'Los pedidos de los lectores llegarán aquí.'));
       const r2 = (t === 'activos' ? act.sort((a, b) => a.limite < b.limite ? -1 : 1) : t === 'vencidos' ? ven.sort((a, b) => a.limite < b.limite ? -1 : 1) : P.sort(nuevo)).filter(ok);
       pon1('#pl', r2.length ? tablaP(r2.slice(0, S.pre.n)) + (r2.length > S.pre.n ? '<button class="b" data-a="masp">Ver más órdenes</button>' : '') : vacio('Nada por aquí', pq ? 'Ninguna orden coincide con la búsqueda.' : t === 'vencidos' ? 'No hay préstamos vencidos.' : 'Las órdenes aparecerán aquí.'));
     }
@@ -275,7 +290,7 @@ const V = {
       $('#sub').textContent = `${plural(T.filter(l => l.tipo === 'Estudiante').length, 'estudiante', 'estudiantes')} y ${plural(T.filter(l => l.tipo === 'Docente').length, 'docente', 'docentes')}`;
       pon1('#rp', R.length ? `<section class="caja" style="border:2px solid var(--acc)"><h2>Registros por aprobar</h2><div>${R.map(r => `<div class="li"><div><b>${esc(tx(r.nombres) + ' ' + tx(r.apellidos))}</b><br><span class="mute sm">${esc(tx(r.codigo))} · ${esc(tx(r.tipo))} · ${esc(tx(r.carrera))}</span></div><button class="b s p" data-a="m:aprobar:${esc(r.id)}">Revisar</button></div>`).join('')}</div></section>` : '');
       const r = T.filter(l => (!q || norm([nomL(l), l.codigo, l.carrera, l.correo].join(' ')).includes(q)) && (!f || l.tipo === f || l.estado === f)).sort((a, b) => (b.estado === 'Pendiente') - (a.estado === 'Pendiente') || nomL(a).localeCompare(nomL(b), 'es'));
-      pon1('#ul', r.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Código</th><th>Nombre</th><th>Carrera o departamento</th><th>Estado</th><th>Préstamos</th><th></th></tr></thead><tbody>${r.map(l => { const a = deL(l.id).filter(p => p.estado === 'Prestado'), v = a.filter(p => est(p) === 'Vencido').length; return `<tr><td class="num">${esc(l.codigo)}</td><td><b>${esc(nomL(l))}</b><br><span class="mute sm">${esc(l.tipo)}</span></td><td>${esc(l.carrera)}</td><td>${tagE(l.estado)}</td><td>${a.length} de ${regla(l.tipo).max} ${v ? tag('mal', plural(v, 'vencido', 'vencidos')) : ''}</td><td><div class="row" style="gap:6px">${l.estado === 'Pendiente' ? `<button class="b s p" data-a="estado:${esc(l.id)}:Activo">Aprobar</button>` : ''}<button class="b s" data-a="m:ficha:${esc(l.id)}">Ver ficha</button></div></td></tr>`; }).join('')}</tbody></table></div>` : vacio('Sin lectores', q || f ? 'Nadie coincide con la búsqueda.' : 'Registra al primer estudiante o docente.'));
+      pon1('#ul', r.length ? `<div class="scroll"><table class="stack"><thead><tr><th>Código</th><th>Nombre</th><th>Carrera</th><th>Estado</th><th>Préstamos</th><th></th></tr></thead><tbody>${r.map(l => { const a = deL(l.id).filter(p => p.estado === 'Prestado'), v = a.filter(p => est(p) === 'Vencido').length; return `<tr><td class="num">${esc(l.codigo)}</td><td><b>${esc(nomL(l))}</b><br><span class="mute sm">${esc(l.tipo)}</span></td><td>${esc(l.carrera)}</td><td>${tagE(l.estado)}</td><td>${a.length} de ${regla(l.tipo).max} ${v ? tag('mal', plural(v, 'vencido', 'vencidos')) : ''}</td><td><div class="row" style="gap:6px">${l.estado === 'Pendiente' ? `<button class="b s p" data-a="estado:${esc(l.id)}:Activo">Aprobar</button>` : ''}<button class="b s" data-a="m:ficha:${esc(l.id)}">Ver ficha</button></div></td></tr>`; }).join('')}</tbody></table></div>` : vacio('Sin lectores', q || f ? 'Nadie coincide con la búsqueda.' : 'Registra al primer estudiante o docente.'));
     }
   },
   inventario: {
@@ -333,7 +348,7 @@ const V = {
     pinta() {
       const l = D.mio, r = D.reg;
       if ($('#f-reg') && !l.estado && (!r || r.devuelto)) return;
-      const datos = x => `<dl class="datos"><dt>Código</dt><dd>${esc(x.codigo)}</dd><dt>Nombre</dt><dd>${esc(x.nombres + ' ' + x.apellidos)}</dd><dt>Tipo</dt><dd>${esc(x.tipo)}</dd><dt>${x.tipo === 'Docente' ? 'Departamento' : 'Carrera'}</dt><dd>${esc(x.carrera)}</dd><dt>Correo</dt><dd>${esc(x.correo)}</dd><dt>Teléfono</dt><dd>${esc(x.telefono)}</dd></dl>`;
+      const datos = x => `<dl class="datos"><dt>Código</dt><dd>${esc(x.codigo)}</dd><dt>Nombre</dt><dd>${esc(x.nombres + ' ' + x.apellidos)}</dd><dt>Tipo</dt><dd>${esc(x.tipo)}</dd><dt>Carrera</dt><dd>${esc(x.carrera)}</dd><dt>Edad y sexo</dt><dd>${esc([x.edad, x.sexo].filter(Boolean).join(', ') || 'Sin registrar')}</dd><dt>Correo</dt><dd>${esc(x.correo)}</dd><dt>Teléfono</dt><dd>${esc(x.telefono)}</dd></dl>`;
       if (l.estado) return pon1('#rg', `<div class="caja" style="max-width:640px"><div class="row sp"><h2>${esc(nomL(l))}</h2>${tagE(l.estado)}</div>${datos(l)}<p>${l.estado === 'Activo' ? `Puedes tener hasta ${regla(l.tipo).max} libros durante ${regla(l.tipo).dias} días.` : 'Comunícate con la biblioteca para volver a solicitar libros.'}</p></div>`);
       if (r && !r.devuelto) return pon1('#rg', `<div class="caja" style="max-width:640px"><div class="row sp"><h2>Registro enviado</h2>${tagE('Pendiente')}</div><p>La biblioteca revisará tus datos. Cuando te aprueben podrás solicitar libros.</p>${datos(r)}</div>`);
       pon1('#rg', `<form class="caja" id="f-reg" style="max-width:720px"><h2>Regístrate para llevarte libros</h2>${r?.devuelto ? `<div class="aviso">La biblioteca pidió corregir tu registro: ${esc(r.devuelto)}</div>` : ''}${camposL(r || {})}<button class="b p">Enviar registro</button></form>`);
@@ -353,10 +368,11 @@ async function verRoles(ids) {
 }
 const lectorDe = c => arr(D.lectores).find(l => l.codigo === c.trim().toUpperCase());
 const sigue = t => { const y = hoy().slice(0, 4), pre = t === 'Docente' ? 'DOC-' : 'EST-' + y + '-', n = Object.keys(D.codigos).filter(c => c.startsWith(pre)).map(c => +c.slice(pre.length) || 0); return pre + p4(Math.max(0, ...n) + 1); };
-const camposL = x => `<div class="grid2"><label>Tipo<select id="l-tipo" name="tipo">${opc([['Estudiante', 'Estudiante'], ['Docente', 'Docente']], x.tipo || 'Estudiante')}</select></label><label>Código<input id="l-codigo" name="codigo" required maxlength="13" value="${esc(x.codigo || sigue(x.tipo))}"></label><label>Nombres<input id="l-nombres" name="nombres" required maxlength="60" autocomplete="given-name" value="${esc(x.nombres)}"></label><label>Apellidos<input id="l-apellidos" name="apellidos" required maxlength="60" autocomplete="family-name" value="${esc(x.apellidos)}"></label><label>Carrera o departamento<input id="l-carrera" name="carrera" required maxlength="80" value="${esc(x.carrera)}"></label><label>Correo<input id="l-correo" name="correo" type="email" required maxlength="100" autocomplete="email" value="${esc(x.correo)}"></label><label>Teléfono<input id="l-telefono" name="telefono" type="tel" required maxlength="20" autocomplete="tel" value="${esc(x.telefono)}"></label></div><p class="mute sm">Formato del código: EST-2026-0001 para estudiantes, DOC-0001 para docentes.</p>`;
+const camposL = x => `<div class="grid2"><label>Tipo<select id="l-tipo" name="tipo">${opc([['Estudiante', 'Estudiante'], ['Docente', 'Docente']], x.tipo || 'Estudiante')}</select></label><label>Código<input id="l-codigo" name="codigo" required maxlength="13" value="${esc(x.codigo || sigue(x.tipo))}"></label><label>Nombres<input id="l-nombres" name="nombres" required maxlength="60" autocomplete="given-name" value="${esc(x.nombres)}"></label><label>Apellidos<input id="l-apellidos" name="apellidos" required maxlength="60" autocomplete="family-name" value="${esc(x.apellidos)}"></label><label>Carrera<select id="l-carrera" name="carrera" required>${opcCar(x.carrera)}</select></label>${campo.edad('l-edad', x.edad)}${campo.sexo('l-sexo', x.sexo)}<label>Correo<input id="l-correo" name="correo" type="email" required maxlength="100" autocomplete="email" value="${esc(x.correo)}"></label><label>Teléfono<input id="l-telefono" name="telefono" type="tel" required maxlength="20" autocomplete="tel" value="${esc(x.telefono)}"></label></div><p class="mute sm">Formato del código: EST-2026-0001 para estudiantes, DOC-0001 para docentes.</p>`;
 function validaL(v) {
   const x = { codigo: tx(v.codigo, 13).toUpperCase(), tipo: v.tipo === 'Docente' ? 'Docente' : 'Estudiante' };
   for (const k of ['nombres', 'apellidos', 'carrera', 'correo', 'telefono']) if (!(x[k] = tx(v[k], 100))) falla('Completa todos los campos.');
+  x.edad = edadOk(v.edad); if (!(x.sexo = SEXO.find(s => s[0] === v.sexo)?.[0])) falla('Elige el sexo.');
   if (!(x.tipo === 'Docente' ? /^DOC-\d{4}$/ : /^EST-\d{4}-\d{4}$/).test(x.codigo)) falla(`El código de ${x.tipo.toLowerCase()} debe ser como ${x.tipo === 'Docente' ? 'DOC-0001' : 'EST-2026-0001'}.`);
   return x;
 }
@@ -364,7 +380,7 @@ function reporte() {
   const { tipo, a, b } = S.rep, P = loans().filter(p => p.entrega && (!a || p.entrega >= a) && (!b || p.entrega <= b)), cu = (k) => { const m = {}; P.forEach(p => m[p[k]] = (m[p[k]] || 0) + 1); return Object.entries(m).sort((x, y) => y[1] - x[1]); };
   if (tipo === 'vencidos') return [['Orden', 'Código', 'Lector', 'Teléfono', 'Libro', 'Entregado', 'Límite', 'Días de atraso'], P.filter(p => est(p) === 'Vencido').sort((x, y) => x.limite < y.limite ? -1 : 1).map(p => { const l = D.lectores[p.lector]; return [p.orden, l?.codigo, nomL(l), l?.telefono, titB(p.libro), p.entrega, p.limite, dif(p.limite, hoy())]; })];
   if (tipo === 'libros') return [['Código', 'Título', 'Autor', 'Materia', 'Préstamos'], cu('libro').map(([k, n]) => [k, titB(k), D.libros[k]?.autor, nomM(D.libros[k]?.materia), n])];
-  if (tipo === 'lectores') return [['Código', 'Lector', 'Tipo', 'Carrera o departamento', 'Préstamos'], cu('lector').map(([k, n]) => { const l = D.lectores[k]; return [l?.codigo, nomL(l), l?.tipo, l?.carrera, n]; })];
+  if (tipo === 'lectores') return [['Código', 'Lector', 'Tipo', 'Carrera', 'Préstamos'], cu('lector').map(([k, n]) => { const l = D.lectores[k]; return [l?.codigo, nomL(l), l?.tipo, l?.carrera, n]; })];
   if (['servicios', 'carreras', 'asistencia'].includes(tipo)) {
     const T = atenciones().filter(x => (!a || x.f >= a) && (!b || x.f <= b));
     if (tipo === 'asistencia') return [['Fecha', 'Hora', 'Nombre completo', 'Tipo de participante', 'Carnet', 'Edad', 'Sexo', 'Tipo de servicio', 'Título del libro', 'Carrera'], T.map(x => [x.f, x.h, x.nombre, x.tipo, x.carnet, x.edad, x.sexo, nomS(x.servicio), x.titulo, x.carrera])];
@@ -375,13 +391,13 @@ function reporte() {
 }
 
 // Ventanas
-const ordenDe = o => { const p = D.prestamos[o]; if (esStaff() && p) return { ...p, titulo: titB(p.libro), l: D.lectores[p.lector] }; const m = D.mis.find(x => x.orden === o); return m && { ...m, l: D.mio }; };
+const ordenDe = o => { const p = D.prestamos[o]; if (esStaff() && p) return { ...p, titulo: titB(p.libro), servicio: serP(p), l: D.lectores[p.lector] }; const m = D.mis.find(x => x.orden === o); return m && { ...m, l: D.mio }; };
 const M = {
   libro: { vivo: true, h(id) {
     const b = D.libros[id]; if (!b) return ['Libro', vacio('Este libro ya no está', 'Fue retirado del catálogo.')];
     const mv = (D.movimientos[id]?.items || []).slice().reverse(), ya = misPend().some(s => s.libro === id);
     const x = D.mio.estado ? bloqueo(D.mio, { id, ...b }, D.mis) : D.reg && !D.reg.devuelto ? 'Tu registro está pendiente de aprobación.' : '';
-    return [b.titulo, `<div style="display:grid;grid-template-columns:minmax(90px,170px) 1fr;gap:18px">${port(b)}<dl class="datos" style="align-content:start"><dt>Código</dt><dd>${esc(id)}</dd><dt>Autor</dt><dd>${esc(b.autor)}</dd><dt>Editorial</dt><dd>${esc(b.editorial)}, ${esc(b.anio)}</dd><dt>ISBN</dt><dd>${esc(b.isbn)}</dd><dt>Materia</dt><dd>${esc(nomM(b.materia))}</dd><dt>Categoría</dt><dd>${esc(nomC(b.categoria))}</dd><dt>Ubicación</dt><dd>Estante ${esc(b.estante)}, nivel ${esc(b.nivel)}</dd><dt>Ejemplares</dt><dd>${disp(b)} de ${b.stock} ${tag(...estB(b))}</dd></dl></div>` + (esStaff() ? `<div class="row"><button class="b p" data-a="prestaeste:${esc(id)}" ${disp(b) > 0 ? '' : 'disabled'}>Prestar</button><button class="b" data-a="m:mover:${esc(id)}">Mover stock</button><button class="b" data-a="m:editar:${esc(id)}">Editar</button><button class="b d" data-a="m:borraLibro:${esc(id)}">Eliminar</button></div><h3>Historial de movimientos</h3><div class="scroll" style="max-height:300px;overflow-y:auto"><table class="stack"><thead><tr><th>Fecha</th><th>Tipo</th><th class="r">Cant.</th><th>Motivo</th><th>Responsable</th></tr></thead><tbody>${mv.map(m => `<tr><td>${fch(m.f)}</td><td>${esc(m.tipo)}</td><td class="r num">${esc(m.n)}</td><td>${esc(m.motivo)}</td><td>${esc(m.por ? nombres[m.por] || 'Personal' : 'Datos de prueba')}</td></tr>`).join('')}</tbody></table></div>` : ya ? '<div class="aviso ok">Ya lo solicitaste. Pasa por la biblioteca a retirarlo.</div>' : x ? `<div class="aviso mal">${esc(x)}</div>` : !D.mio.estado ? '<div class="aviso">Regístrate para poder llevarte este libro.</div><button class="b p" data-a="ir:registro">Registrarme</button>' : `<button class="b p" data-a="solicita:${esc(id)}">Solicitar este libro</button>`)];
+    return [b.titulo, `<div style="display:grid;grid-template-columns:minmax(90px,170px) 1fr;gap:18px">${port(b)}<dl class="datos" style="align-content:start"><dt>Código</dt><dd>${esc(id)}</dd><dt>Autor</dt><dd>${esc(b.autor)}</dd><dt>Editorial</dt><dd>${esc(b.editorial)}, ${esc(b.anio)}</dd><dt>ISBN</dt><dd>${esc(b.isbn)}</dd><dt>Materia</dt><dd>${esc(nomM(b.materia))}</dd><dt>Categoría</dt><dd>${esc(nomC(b.categoria))}</dd><dt>Ubicación</dt><dd>Estante ${esc(b.estante)}, nivel ${esc(b.nivel)}</dd><dt>Ejemplares</dt><dd>${disp(b)} de ${b.stock} ${tag(...estB(b))}</dd></dl></div>` + (esStaff() ? `<div class="row"><button class="b p" data-a="prestaeste:${esc(id)}" ${disp(b) > 0 ? '' : 'disabled'}>Prestar</button><button class="b" data-a="m:mover:${esc(id)}">Mover stock</button><button class="b" data-a="m:editar:${esc(id)}">Editar</button><button class="b d" data-a="m:borraLibro:${esc(id)}">Eliminar</button></div><h3>Historial de movimientos</h3><div class="scroll" style="max-height:300px;overflow-y:auto"><table class="stack"><thead><tr><th>Fecha</th><th>Tipo</th><th class="r">Cant.</th><th>Motivo</th><th>Responsable</th></tr></thead><tbody>${mv.map(m => `<tr><td>${fch(m.f)}</td><td>${esc(m.tipo)}</td><td class="r num">${esc(m.n)}</td><td>${esc(m.motivo)}</td><td>${esc(m.por ? nombres[m.por] || 'Personal' : 'Datos de prueba')}</td></tr>`).join('')}</tbody></table></div>` : ya ? '<div class="aviso ok">Ya lo solicitaste. Pasa por la biblioteca a retirarlo.</div>' : x ? `<div class="aviso mal">${esc(x)}</div>` : !D.mio.estado ? '<div class="aviso">Regístrate para poder llevarte este libro.</div><button class="b p" data-a="ir:registro">Registrarme</button>' : `<button class="b p" data-a="m:solicita:${esc(id)}">Solicitar este libro</button>`)];
   } },
   editar: { h(id) {
     const n = id === 'nuevo', b = D.libros[id] || {}, c = (k, t, e = '') => `<label>${t}<input id="b-${k}" name="${k}" value="${esc(b[k])}" required maxlength="140" ${e}></label>`;
@@ -397,13 +413,15 @@ const M = {
   ficha: { vivo: true, h(id) {
     const l = D.lectores[id]; if (!l) return ['Ficha', vacio('Este lector ya no existe', '')];
     const h = deL(id).sort(nuevo);
-    return [nomL(l), `<div class="row">${tagE(l.estado)}<span>${esc(l.codigo)} · ${esc(l.tipo)}</span></div><dl class="datos"><dt>Carrera o departamento</dt><dd>${esc(l.carrera)}</dd><dt>Correo</dt><dd>${esc(l.correo)}</dd><dt>Teléfono</dt><dd>${esc(l.telefono)}</dd><dt>Registrado</dt><dd>${fch(l.alta)}</dd></dl><div class="row">${l.estado !== 'Activo' ? `<button class="b p" data-a="estado:${esc(id)}:Activo">${l.estado === 'Pendiente' ? 'Aprobar' : 'Reactivar'}</button>` : `<button class="b p" data-a="prestaa:${esc(l.codigo)}">Prestar un libro</button><button class="b d" data-a="estado:${esc(id)}:Suspendido">Suspender</button>`}<button class="b" data-a="m:lector:${esc(id)}">Editar</button>${h.length ? '' : `<button class="b d" data-a="m:borraLector:${esc(id)}">Eliminar</button>`}</div><h3>Historial de préstamos</h3>${h.length ? tablaP(h, false) : vacio('Sin préstamos', 'Todavía no se ha llevado ningún libro.')}`];
+    return [nomL(l), `<div class="row">${tagE(l.estado)}<span>${esc(l.codigo)} · ${esc(l.tipo)}</span></div><dl class="datos"><dt>Carrera</dt><dd>${esc(l.carrera)}</dd><dt>Edad y sexo</dt><dd>${esc([l.edad, l.sexo].filter(Boolean).join(', ') || 'Sin registrar')}</dd><dt>Correo</dt><dd>${esc(l.correo)}</dd><dt>Teléfono</dt><dd>${esc(l.telefono)}</dd><dt>Registrado</dt><dd>${fch(l.alta)}</dd></dl><div class="row">${l.estado !== 'Activo' ? `<button class="b p" data-a="estado:${esc(id)}:Activo">${l.estado === 'Pendiente' ? 'Aprobar' : 'Reactivar'}</button>` : `<button class="b p" data-a="prestaa:${esc(l.codigo)}">Prestar un libro</button><button class="b d" data-a="estado:${esc(id)}:Suspendido">Suspender</button>`}<button class="b" data-a="m:lector:${esc(id)}">Editar</button>${h.length ? '' : `<button class="b d" data-a="m:borraLector:${esc(id)}">Eliminar</button>`}</div><h3>Historial de préstamos</h3>${h.length ? tablaP(h, false) : vacio('Sin préstamos', 'Todavía no se ha llevado ningún libro.')}`];
   } },
   devolver: { h(o) { const p = D.prestamos[o]; return ['Registrar devolución', `<p><b>${esc(titB(p.libro))}</b><br><span class="mute">${esc(nomL(D.lectores[p.lector]))} · ${esc(o)}</span></p><div>${plazo(p)}</div><form id="f-devolver" data-id="${esc(o)}" class="mb" style="padding:0"><label>Estado del libro<select id="dv-c" name="cond">${opc([['Bueno', 'Bueno: vuelve al estante'], ['Dañado', 'Dañado: no estará disponible'], ['Perdido', 'Perdido: no estará disponible']], 'Bueno')}</select></label><label>Observación (opcional)<input id="dv-n" name="nota" maxlength="120"></label><button class="b p">Confirmar devolución</button></form>`]; } },
   rechazar: { h: a => ['Rechazar solicitud', `<form id="f-rechazar" data-id="${esc(a)}" class="mb" style="padding:0"><label>Motivo<input id="rz-m" name="motivo" required maxlength="140" placeholder="El lector verá este motivo"></label><button class="b p">Rechazar solicitud</button></form>`] },
-  recibo: { h(o) { const p = ordenDe(o); return ['Comprobante de préstamo', !p ? vacio('Orden no encontrada', '') : `<div class="recibo"><h3>${esc(D.config.general?.nombre || 'Biblioteca Universitaria')}</h3><b class="num" style="font:700 28px var(--slab)">${esc(p.orden)}</b><dl><dt>Lector</dt><dd>${esc(nomL(p.l))}</dd><dt>Código</dt><dd>${esc(p.l?.codigo)}</dd><dt>Libro</dt><dd>${esc(p.titulo)} (${esc(p.libro)})</dd><dt>Entregado</dt><dd>${fch(p.entrega)}</dd><dt>Fecha límite</dt><dd>${fch(p.limite)}</dd></dl></div>${descargas ? `<button class="b p" data-a="pdf:${esc(o)}">Descargar PDF para imprimir</button>` : ''}`]; } },
-  renombrar: { h(a) { const [k, id] = a.split(' '); return ['Editar nombre', `<form id="f-renombrar" data-id="${esc(a)}" class="mb" style="padding:0"><label>Nombre<input id="rn" name="nombre" required maxlength="90" value="${esc(D[k][id]?.nombre)}"></label><button class="b p">Guardar</button></form>`]; } },
+  recibo: { h(o) { const p = ordenDe(o); return ['Comprobante de préstamo', !p ? vacio('Orden no encontrada', '') : `<div class="recibo"><h3>${esc(D.config.general?.nombre || 'Biblioteca Universitaria')}</h3><b class="num" style="font:700 28px var(--slab)">${esc(p.orden)}</b><dl><dt>Lector</dt><dd>${esc(nomL(p.l))}</dd><dt>Código</dt><dd>${esc(p.l?.codigo)}</dd><dt>Libro</dt><dd>${esc(p.titulo)} (${esc(p.libro)})</dd><dt>Servicio</dt><dd>${esc(p.servicio)}</dd><dt>Entregado</dt><dd>${fch(p.entrega)}</dd><dt>Fecha límite</dt><dd>${fch(p.limite)}</dd></dl></div>${descargas ? `<button class="b p" data-a="pdf:${esc(o)}">Descargar PDF para imprimir</button>` : ''}`]; } },
+  renombrar: { h(a) { const [k, id] = a.split(' '); return ['Editar nombre', `<form id="f-renombrar" data-id="${esc(a)}" class="mb" style="padding:0"><label>Nombre<input id="rn" name="nombre" required maxlength="90" value="${esc(D[k][id]?.nombre)}"></label>${k === 'servicios' ? `<label>¿Presta un libro?<select id="rn-m" name="modo">${opc([['', 'No, solo se registra'], ['casa', 'Sí, a domicilio'], ['sala', 'Sí, para usar en sala']], modo(D[k][id]))}</select></label>` : ''}<button class="b p">Guardar</button></form>`]; } },
   borraTax: { h(a) { const [k, id] = a.split(' '), u = usos(k, id), n = esc(D[k][id]?.nombre); return ['Eliminar', u && k !== 'carreras' ? `<div class="aviso mal">No se puede eliminar «${n}» porque tiene ${plural(u, TAX[k][2], TAX[k][3])} en uso.</div>` : si(`¿Eliminar «${n}»?${u ? ' Los registros que ya la usan la conservan.' : ''}`, 'delTax:' + a, 'Eliminar')]; } },
+  entregar: { h(a) { const s = partes(a), l = D.lectores[s.lector] || {}; return ['Entregar libro', `<p><b>${esc(titB(s.libro))}</b><br><span class="mute">${esc(nomL(l))} · ${esc(l.codigo)}</span></p><form id="f-entregar" data-id="${esc(a)}" class="mb" style="padding:0">${campo.servicio('en-s', s.servicio, conLibro())}<div class="grid2">${campo.edad('en-e', s.edad || l.edad)}${campo.sexo('en-x', s.sexo || l.sexo)}</div><button class="b p">Confirmar préstamo</button></form>`]; } },
+  solicita: { h: id => ['Solicitar libro', `<p><b>${esc(titB(id))}</b></p><form id="f-solicita" data-id="${esc(id)}" class="mb" style="padding:0">${campo.servicio('so-s', '', conLibro())}<div class="grid2">${campo.edad('so-e', D.mio.edad)}${campo.sexo('so-x', D.mio.sexo)}</div><button class="b p">Enviar solicitud</button></form>`] },
   borraAt: { h: a => ['Eliminar registro', si('¿Eliminar este registro de servicio? No se puede deshacer.', 'delAt:' + a, 'Eliminar registro')] },
   borraLibro: { h(id) { const b = D.libros[id], n = loans().filter(p => p.libro === id && ['Prestado', 'Solicitado'].includes(p.estado)).length; return ['Eliminar libro', n ? `<div class="aviso mal">No se puede eliminar «${esc(b.titulo)}»: tiene ${plural(n, 'préstamo o solicitud activa', 'préstamos o solicitudes activas')}.</div>` : si(`¿Eliminar «${esc(b.titulo)}» y su historial de inventario?`, 'delLibro:' + id, 'Eliminar libro')]; } },
   borraLector: { h: id => ['Eliminar lector', si(`¿Eliminar a ${esc(nomL(D.lectores[id]))}?`, 'delLector:' + id, 'Eliminar lector')] },
@@ -425,7 +443,7 @@ $('#modal').addEventListener('close', () => { modalAct = null; });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') cierra(); });
 
 // Acciones de los botones
-const partes = a => { const [x, y] = a.split(' '); return y ? { lector: x, sol: y, libro: D.solicitudes[x]?.items?.[y]?.libro } : { orden: x, lector: D.prestamos[x]?.lector, libro: D.prestamos[x]?.libro }; };
+const partes = a => { const [x, y] = a.split(' '); return y ? { lector: x, sol: y, ...['libro', 'servicio', 'edad', 'sexo'].reduce((o, k) => ({ ...o, [k]: tx(D.solicitudes[x]?.items?.[y]?.[k]) }), {}) } : { orden: x, lector: D.prestamos[x]?.lector, libro: D.prestamos[x]?.libro, servicio: D.prestamos[x]?.servicio || '' }; };
 const A = {
   ir(v) { cierra(); ir(v); }, mas() { abre('menu'); }, cierra, m(a) { const i = a.indexOf(':'); abre(a.slice(0, i), a.slice(i + 1)); },
   modo() { S.lector = !S.lector; cierra(); ir(S.lector ? 'catalogo' : 'panel'); },
@@ -434,8 +452,8 @@ const A = {
   limpia() { Object.assign(S.cat, { q: '', mat: '', categ: '', disp: '' }); ir('catalogo'); },
   elige(c) { S.mos.cod = $('#mc').value = c; pinta(); }, libro(id) { S.mos.libro = S.mos.libro === id ? '' : id; pinta(); },
   prestaeste(id) { cierra(); S.mos.libro = id; S.mos.q = D.libros[id].titulo; ir('prestamos'); $('#mc').focus(); }, prestaa(c) { cierra(); S.mos.cod = c; ir('prestamos'); $('#mq').focus(); },
-  async presta() { const p = await prestar({ lector: lectorDe(S.mos.cod).id, libro: S.mos.libro }); S.mos = { cod: '', q: '', libro: '' }; $('#mc').value = $('#mq').value = ''; D.prestamos[p.orden] ||= p; pinta(); toast('Préstamo registrado: ' + p.orden); abre('recibo', p.orden); },
-  async entrega(a) { const p = await prestar(partes(a)); D.prestamos[p.orden] = p; pinta(); toast('Libro entregado: ' + p.orden); abre('recibo', p.orden); },
+  async presta() { const m = S.mos, p = await prestar({ lector: lectorDe(m.cod).id, libro: m.libro, servicio: m.ser, edad: m.edad, sexo: m.sexo }); limpiaMos(); D.prestamos[p.orden] ||= p; ir('prestamos'); toast('Préstamo registrado: ' + p.orden); abre('recibo', p.orden); },
+  async sirve() { const m = S.mos, l = lectorDe(m.cod); await atiende({ ...validaS({ nombre: nomL(l), tipo: l.tipo, carnet: l.codigo, carrera: l.carrera, edad: m.edad, sexo: m.sexo, servicio: m.ser, titulo: D.libros[m.libro]?.titulo || m.q }), por: yo.id, ...(l.demo ? { demo: true } : {}) }); limpiaMos(); ir('prestamos'); toast('Servicio registrado'); },
   async renovar(o) { const p = await renovar(o); toast('Renovado hasta el ' + fch(p.limite)); },
   async estado(a) { const [id, e] = a.split(':'); await cambia('lectores/' + id, { estado: e }); toast({ Activo: 'Lector activo', Suspendido: 'Lector suspendido' }[e]); },
   async vincula(a) {
@@ -458,12 +476,6 @@ const A = {
   },
   async delLibro(id) { await turno(async () => { if (Object.values(await busca('prestamos', 'libro', id)).some(p => ['Prestado', 'Solicitado'].includes(p.estado))) falla('Tiene préstamos o solicitudes activas.'); await quita('libros/' + id); await quita('movimientos/' + id); }); cierra(); toast('Libro eliminado'); },
   async delLector(id) { const l = D.lectores[id]; if (Object.keys(await busca('prestamos', 'lector', id)).length) falla('Tiene préstamos en su historial. Suspéndelo en lugar de eliminarlo.'); await quita('lectores/' + id); await quita('codigos/' + l.codigo); if (l.cuenta) await quita('registros/' + id); cierra(); toast('Lector eliminado'); },
-  async solicita(id) {
-    const l = D.mio, p = misPend(), m = bloqueo(l.estado ? l : null, { id, ...D.libros[id] }, D.mis); if (m) falla(m);
-    if (p.some(s => s.libro === id)) falla('Ya solicitaste este libro.');
-    if (p.length + D.mis.filter(o => o.estado === 'Prestado').length >= regla(l.tipo).max) falla('Con tus solicitudes pendientes ya llegas a tu límite de libros.');
-    await guardaSol({ ...Object.fromEntries(p.map(({ sol, ...i }) => [sol, i])), ['s' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)]: { libro: id, f: hoy() } }); cierra(); toast('Solicitud enviada. Pasa por la biblioteca a retirarlo.');
-  },
   async cancela(s) { await guardaSol(Object.fromEntries(misPend().filter(x => x.sol !== s).map(({ sol, ...i }) => [sol, i]))); toast('Solicitud cancelada'); },
   async csv() { const [h, r] = reporte(), c = v => { let s = String(v ?? ''); if (typeof v !== 'number' && /^[=+\-@\t]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; }; await descargas.save({ filename: `reporte-${S.rep.tipo}-${hoy()}.csv`, data: '\ufeff' + [h, ...r].map(f => f.map(c).join(',')).join('\r\n') }); toast('Reporte guardado'); },
   async pdf(o) {
@@ -471,7 +483,7 @@ const A = {
     const p = ordenDe(o), d = new jspdf.jsPDF({ unit: 'mm', format: 'a5' }); let y = 20;
     d.setFillColor(122, 31, 47); d.rect(0, 0, 148, 30, 'F'); d.setTextColor(255); d.setFont('helvetica', 'bold'); d.setFontSize(15); d.text(d.splitTextToSize(D.config.general?.nombre || 'Biblioteca Universitaria', 125)[0], 12, 14); d.setFontSize(11); d.setFont('helvetica', 'normal'); d.text('Comprobante de préstamo', 12, 22);
     d.setTextColor(40, 20, 25); d.setFont('helvetica', 'bold'); d.setFontSize(20); d.text(p.orden, 12, y = 44); y += 12;
-    for (const [k, v] of [['Lector', nomL(p.l)], ['Código', p.l?.codigo], ['Libro', p.titulo], ['Código del libro', p.libro], ['Fecha de entrega', fch(p.entrega)], ['Fecha límite', fch(p.limite)]]) { d.setFontSize(11); d.setFont('helvetica', 'normal'); d.text(k, 12, y); d.setFont('helvetica', 'bold'); const t = d.splitTextToSize(String(v ?? ''), 80); d.text(t, 56, y); y += 6 * t.length + 4; }
+    for (const [k, v] of [['Lector', nomL(p.l)], ['Código', p.l?.codigo], ['Carrera', p.l?.carrera], ['Libro', p.titulo], ['Código del libro', p.libro], ['Servicio', p.servicio], ['Fecha de entrega', fch(p.entrega)], ['Fecha límite', fch(p.limite)]]) { d.setFontSize(11); d.setFont('helvetica', 'normal'); d.text(k, 12, y); d.setFont('helvetica', 'bold'); const t = d.splitTextToSize(String(v ?? ''), 80); d.text(t, 56, y); y += 6 * t.length + 4; }
     y += 24; d.line(12, y, 62, y); d.line(84, y, 134, y); d.setFont('helvetica', 'normal'); d.setFontSize(10); d.text('Firma del lector', 12, y + 5); d.text('Firma de la biblioteca', 84, y + 5);
     await descargas.save({ filename: p.orden + '.pdf', data: d.output('blob') }); toast('Comprobante guardado');
   },
@@ -496,6 +508,7 @@ const A = {
     }); cierra(); toast(a === 'borrar' ? 'Datos de prueba borrados' : 'Datos de prueba restaurados');
   }
 };
+const limpiaMos = () => { S.mos = { cod: '', q: '', libro: '', ser: '', edad: '', sexo: '', para: '' }; };
 const guardaSol = i => pon('solicitudes/' + yo.id, { items: i });
 
 // Formularios
@@ -528,25 +541,37 @@ const F = {
   async 'f-devolver'(v, f) { await devolver(f.dataset.id, v.cond, tx(v.nota)); cierra(); toast(v.cond === 'Bueno' ? 'Devuelto. El ejemplar está disponible.' : 'Devuelto como ' + v.cond.toLowerCase() + '.'); },
   async 'f-rechazar'(v, f) { await rechazar(partes(f.dataset.id), tx(v.motivo, 140)); cierra(); toast('Solicitud rechazada'); },
   ...Object.fromEntries(['materias', 'categorias', 'servicios', 'carreras'].map(k => ['f-' + k, v => alta(k, v.nombre)])),
+  async 'f-entregar'(v, f) { const p = await prestar({ ...partes(f.dataset.id), servicio: v.servicio, edad: v.edad, sexo: v.sexo }); D.prestamos[p.orden] = p; pinta(); toast('Libro entregado: ' + p.orden); abre('recibo', p.orden); },
+  async 'f-solicita'(v, f) {
+    const id = f.dataset.id, l = D.mio, p = misPend(), m = bloqueo(l.estado ? l : null, { id, ...D.libros[id] }, D.mis); if (m) falla(m);
+    if (!modo(D.servicios[v.servicio])) falla('Elige el tipo de servicio.');
+    if (p.some(s => s.libro === id)) falla('Ya solicitaste este libro.');
+    if (p.length + D.mis.filter(o => o.estado === 'Prestado').length >= regla(l.tipo).max) falla('Con tus solicitudes pendientes ya llegas a tu límite de libros.');
+    await guardaSol({ ...Object.fromEntries(p.map(({ sol, ...i }) => [sol, i])), ['s' + idNuevo()]: { libro: id, f: hoy(), servicio: v.servicio, edad: edadOk(v.edad), sexo: v.sexo } }); cierra(); toast('Solicitud enviada. Pasa por la biblioteca a retirarlo.');
+  },
   async 'f-serv'(v, f) {
-    const l = lectorDe(v.carnet), x = { ...validaS(v), por: yo.id, ...(l?.demo ? { demo: true } : {}) }; await atiende(x); f.reset();
-    if (D.servicios[x.servicio]?.prestamo && l) { const b = arr(D.libros).find(z => norm(z.titulo) === norm(x.titulo)); S.mos = { cod: l.codigo, q: x.titulo, libro: b?.id || '' }; ir('prestamos'); return toast('Servicio registrado. Confirma aquí el préstamo del libro.'); }
-    toast('Servicio registrado');
+    const l = lectorDe(v.carnet), md = modo(D.servicios[v.servicio]), b = arr(D.libros).find(z => norm(z.titulo) === norm(v.titulo));
+    if (md === 'casa' && !l) falla('Para llevarse un libro la persona debe estar registrada como lector.');
+    const x = { ...validaS(v), por: yo.id, ...(l?.demo ? { demo: true } : {}) };
+    if (md && l && (b || md === 'casa')) { S.mos = { cod: l.codigo, q: b?.titulo || x.titulo, libro: b?.id || '', ser: v.servicio, edad: String(x.edad), sexo: x.sexo, para: l.id }; ir('prestamos'); return toast('Este servicio lleva libro. Confirma aquí el préstamo.'); }
+    await atiende(x); f.reset(); toast('Servicio registrado');
   },
   async 'f-uso'(v, f) {
     if (!yo.id) falla('Inicia sesión en Claude para registrarte.');
+    if (modo(D.servicios[v.servicio]) === 'casa') falla('Para llevarte un libro, solicítalo desde el catálogo.');
     if (Object.keys(D.uso).length >= 700) falla('Llegaste al máximo de registros. Pide a la biblioteca que elimine los antiguos.');
     const { id, ...x } = validaS(v); await pon('usos/' + yo.id, { items: { ...D.uso, [id]: x } }); f.reset(); toast('Registro guardado. ¡Gracias!');
   },
-  async 'f-renombrar'(v, f) { const [k, id] = f.dataset.id.split(' '), n = unico(k, v.nombre, id); await cambia(k + '/' + id, { nombre: n }); cierra(); toast('Nombre actualizado'); },
+  async 'f-renombrar'(v, f) { const [k, id] = f.dataset.id.split(' '), n = unico(k, v.nombre, id); await cambia(k + '/' + id, { nombre: n, ...(k === 'servicios' ? { modo: v.modo } : {}) }); cierra(); toast('Nombre actualizado'); },
   async 'f-reglas'(v) { const r = {}; for (const t of ['Estudiante', 'Docente']) r[t] = { dias: entero(v[t + '.dias']), max: entero(v[t + '.max']), renov: entero(v[t + '.renov']) }; await pon('config/reglas', r); toast('Reglas guardadas'); },
   async 'f-general'(v) { await pon('config/general', { nombre: tx(v.nombre, 60) || falla('Escribe un nombre.') }); toast('Nombre guardado'); }
 };
+const edadOk = v => { const n = Number(v); return Number.isInteger(n) && n > 0 && n <= 120 ? n : falla('Escribe una edad válida.'); };
 function validaS(v) {
   const x = { id: idNuevo(), f: hoy(), h: hora(), titulo: tx(v.titulo, 140) };
   if (!D.servicios[v.servicio]) falla('Elige el tipo de servicio.'); x.servicio = v.servicio;
   for (const k of ['nombre', 'tipo', 'carnet', 'sexo', 'carrera']) if (!(x[k] = tx(v[k], 100))) falla('Completa todos los campos obligatorios.');
-  x.edad = entero(v.edad); if (x.edad < 1 || x.edad > 120) falla('Revisa la edad.');
+  x.edad = edadOk(v.edad);
   return x;
 }
 const entero = v => { const n = Number(v); return Number.isInteger(n) && n >= 0 ? n : falla('Usa números enteros, sin negativos.'); };
@@ -566,7 +591,7 @@ document.addEventListener('input', async e => {
   const t = e.target;
   if (t.dataset.s) { const [a, b] = t.dataset.s.split('.'); S[a][b] = t.value; if (a === 'mos' && b === 'q') S.mos.libro = ''; if (t.dataset.s === 'pre.q') S.pre.n = 60; pinta(); }
   if (t.id === 'pb' && user) { const r = t.value.trim() ? await user.search(t.value) : []; pon1('#pr', r.filter(p => !p.isMe && !D.personal[p.id]).map(p => `<button class="pick" data-a="conpersonal:${esc(p.id)}"><div></div><div><b>${esc(p.name)}</b></div>${tag('', 'Agregar')}</button>`).join('')); }
-  if (t.id === 's-carnet' && esStaff()) { const l = lectorDe(t.value); if (l) { $('#s-nombre').value = nomL(l); $('#s-tipo').value = l.tipo; $('#s-carrera').innerHTML = opcCar(l.carrera); } }
+  if (t.id === 's-carnet' && esStaff()) { const l = lectorDe(t.value); if (l) { $('#s-edad').value = l.edad ?? ''; $('#s-sexo').value = l.sexo ?? ''; $('#s-nombre').value = nomL(l); $('#s-tipo').value = l.tipo; $('#s-carrera').innerHTML = opcCar(l.carrera); } }
   if (t.id === 's-tipo' && t.value === 'Docente' && !$('#s-carnet').value) $('#s-carnet').value = 'N/A';
   if (t.dataset.s?.startsWith('ser.')) S.ser.n = 60;
   if (t.id === 'l-tipo') { const c = $('#l-codigo'); if (!c.readOnly) c.value = sigue(t.value); }

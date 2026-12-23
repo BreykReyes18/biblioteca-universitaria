@@ -10,6 +10,12 @@ window.BIBLIOTECA_LOCAL = true;
   T = carga() || Object.fromEntries(crearSemilla(hoy));
   // Quien ya había abierto la demo recibe las listas nuevas sin perder sus datos
   if (!Object.keys(T).some(k => k.startsWith('servicios/'))) for (const [r, v] of crearSemilla(hoy)) if (/^(servicios|carreras|atenciones)\//.test(r)) T[r] = v;
+  // Completa en datos guardados antes lo que ahora pide el préstamo
+  const base = Object.fromEntries(crearSemilla(hoy));
+  for (const r in T) {
+    if (r.startsWith('servicios/') && T[r].modo === undefined) T[r].modo = base[r]?.modo || '';
+    if (r.startsWith('lectores/') && T[r].demo && !T[r].edad && base[r]) Object.assign(T[r], { edad: base[r].edad, sexo: base[r].sexo, carrera: base[r].carrera });
+  }
   guarda();
   const oyentes = new Set(), avisa = () => oyentes.forEach(f => f());
   addEventListener('storage', e => { if (e.key === CLAVE) { T = carga() || T; avisa(); } });

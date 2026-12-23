@@ -17,7 +17,7 @@ function crearSemilla(hoy) {
   categorias.forEach((n, i) => { cid[n] = 'CAT-' + String(i + 1).padStart(2, '0'); out.push(['categorias/' + cid[n], { nombre: n }]); });
 
   const servicios = ['Lectura de material bibliográfico en físico', 'Lectura de material bibliográfico electrónico de la biblioteca', 'Consulta de material bibliográfico de repositorio institucional', 'Consulta de material bibliográfico en bases de datos', 'Préstamo a domicilio', 'Préstamos de laptops (Equipo pc)', 'Entrega de solvencia', 'Creación de usuarios para acceder a bases de datos con suscripción', 'Capacitación a usuarios', 'Conferencia/taller o equivalente'];
-  servicios.forEach((n, i) => out.push(['servicios/SER-' + String(i + 1).padStart(2, '0'), { nombre: n, orden: i + 1, ...(i === 4 ? { prestamo: true } : {}) }]));
+  servicios.forEach((n, i) => out.push(['servicios/SER-' + String(i + 1).padStart(2, '0'), { nombre: n, orden: i + 1, modo: i === 0 ? 'sala' : i === 4 ? 'casa' : '' }]));
   const carreras = ['Administración de Empresas', 'Administración de Empresas con énfasis en Entidades Financieras', 'Administración de Empresas con énfasis en Comercio Internacional', 'Administración Turística y Hotelera', 'Arquitectura', 'Ciencias de la Comunicación', 'Contabilidad Pública y Auditoría', 'Derecho', 'Diseño de Modas', 'Diseño Gráfico', 'Ingeniería en Sistemas', 'Lengua Inglesa con énfasis en Educación', 'Mercadeo y Publicidad', 'Psicología', 'Relaciones Internacionales'];
   carreras.forEach((n, i) => out.push(['carreras/CAR-' + String(i + 1).padStart(2, '0'), { nombre: n }]));
 
@@ -67,28 +67,29 @@ function crearSemilla(hoy) {
     movs[id] = [{ f: dia(-190), tipo: 'Entrada', n: r[8], motivo: 'Inventario inicial', por: null }];
   });
 
-  // código, nombres, apellidos, carrera o departamento, estado
+  // código, nombres, apellidos, carrera, estado
   const E = [
     ['EST-2024-0001', 'María Fernanda', 'López Aguirre', 'Ingeniería en Sistemas', 'Activo'],
-    ['EST-2024-0002', 'Carlos Andrés', 'Mendoza Téllez', 'Ingeniería Civil', 'Activo'],
-    ['EST-2024-0003', 'Scarleth', 'Orozco Vallecillo', 'Medicina', 'Activo'],
+    ['EST-2024-0002', 'Carlos Andrés', 'Mendoza Téllez', 'Arquitectura', 'Activo'],
+    ['EST-2024-0003', 'Scarleth', 'Orozco Vallecillo', 'Psicología', 'Activo'],
     ['EST-2025-0001', 'Denis Josué', 'Palacios Rizo', 'Administración de Empresas', 'Activo'],
-    ['EST-2025-0002', 'Ana Gabriela', 'Tinoco Membreño', 'Contaduría Pública', 'Activo'],
-    ['EST-2025-0003', 'Wilber', 'Castillo Guido', 'Ingeniería Agronómica', 'Activo'],
+    ['EST-2025-0002', 'Ana Gabriela', 'Tinoco Membreño', 'Contabilidad Pública y Auditoría', 'Activo'],
+    ['EST-2025-0003', 'Wilber', 'Castillo Guido', 'Mercadeo y Publicidad', 'Activo'],
     ['EST-2025-0004', 'Heyling', 'Soza Picado', 'Derecho', 'Activo'],
     ['EST-2026-0001', 'Kevin Antonio', 'Narváez Lira', 'Ingeniería en Sistemas', 'Activo'],
-    ['EST-2026-0002', 'Tatiana', 'Bermúdez Acuña', 'Enfermería', 'Activo'],
-    ['EST-2026-0003', 'Shanelle', 'Downs Taylor', 'Biología Marina', 'Activo'],
-    ['EST-2026-0004', 'Eliezer', 'Granados Peña', 'Ingeniería Industrial', 'Suspendido'],
-    ['EST-2026-0005', 'Luz Marina', 'Hernández Cano', 'Lengua y Literatura', 'Pendiente'],
-    ['DOC-0001', 'Rosa Argentina', 'Vílchez Morazán', 'Departamento de Matemática', 'Activo'],
-    ['DOC-0002', 'Freddy', 'Cárdenas Ubeda', 'Departamento de Computación', 'Activo'],
-    ['DOC-0003', 'Martha Lorena', 'Salinas Cruz', 'Departamento de Historia', 'Activo'],
-    ['DOC-0004', 'Henry', 'Balladares Ríos', 'Facultad de Ciencias Médicas', 'Activo'],
-    ['DOC-0005', 'Auxiliadora', 'Reyes Toruño', 'Departamento de Química', 'Activo']
+    ['EST-2026-0002', 'Tatiana', 'Bermúdez Acuña', 'Relaciones Internacionales', 'Activo'],
+    ['EST-2026-0003', 'Shanelle', 'Downs Taylor', 'Administración Turística y Hotelera', 'Activo'],
+    ['EST-2026-0004', 'Eliezer', 'Granados Peña', 'Diseño Gráfico', 'Suspendido'],
+    ['EST-2026-0005', 'Luz Marina', 'Hernández Cano', 'Lengua Inglesa con énfasis en Educación', 'Pendiente'],
+    ['DOC-0001', 'Rosa Argentina', 'Vílchez Morazán', 'Ingeniería en Sistemas', 'Activo'],
+    ['DOC-0002', 'Freddy', 'Cárdenas Ubeda', 'Ingeniería en Sistemas', 'Activo'],
+    ['DOC-0003', 'Martha Lorena', 'Salinas Cruz', 'Ciencias de la Comunicación', 'Activo'],
+    ['DOC-0004', 'Henry', 'Balladares Ríos', 'Psicología', 'Activo'],
+    ['DOC-0005', 'Auxiliadora', 'Reyes Toruño', 'Diseño de Modas', 'Activo']
   ];
+  const edades = [22, 23, 24, 21, 20, 22, 21, 19, 18, 20, 23, 19, 45, 38, 51, 42, 36], fem = new Set([0, 2, 4, 6, 8, 9, 11, 12, 14, 16]);
   E.forEach((r, i) => {
-    out.push(['lectores/' + r[0], { codigo: r[0], nombres: r[1], apellidos: r[2], tipo: r[0][0] === 'D' ? 'Docente' : 'Estudiante', carrera: r[3], correo: r[0].toLowerCase() + '@correo.example', telefono: '5555-' + p4(100 + i), estado: r[4], alta: r[4] === 'Pendiente' ? dia(-1) : dia(-185 + i), cuenta: false, demo: true }]);
+    out.push(['lectores/' + r[0], { codigo: r[0], nombres: r[1], apellidos: r[2], tipo: r[0][0] === 'D' ? 'Docente' : 'Estudiante', carrera: r[3], edad: edades[i], sexo: fem.has(i) ? 'Femenino' : 'Masculino', correo: r[0].toLowerCase() + '@correo.example', telefono: '5555-' + p4(100 + i), estado: r[4], alta: r[4] === 'Pendiente' ? dia(-1) : dia(-185 + i), cuenta: false, demo: true }]);
     out.push(['codigos/' + r[0], { demo: true }]);
   });
 
@@ -122,7 +123,7 @@ function crearSemilla(hoy) {
     const y = dia(d).slice(0, 4), libro = 'LIB-' + p4(nl), b = libros[libro];
     cont['o' + y] = (cont['o' + y] || 0) + 1;
     const orden = 'ORD-' + y + '-' + p4(cont['o' + y]);
-    const doc = { orden, lector, libro, estado: { D: 'Devuelto', P: 'Prestado', S: 'Solicitado' }[e], pedido: dia(d), renov: 0, por: null, demo: true };
+    const doc = { orden, lector, libro, estado: { D: 'Devuelto', P: 'Prestado', S: 'Solicitado' }[e], pedido: dia(d), renov: 0, servicio: 'SER-05', por: null, demo: true };
     if (e !== 'S') {
       doc.entrega = dia(d); doc.limite = dia(d + (lector[0] === 'D' ? 15 : 7)); b.veces++;
       movs[libro].push({ f: dia(d), tipo: 'Préstamo', n: 1, motivo: orden, por: null });
