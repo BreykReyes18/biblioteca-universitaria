@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Biblioteca universitaria</title>
-<meta name="claude:search" content="Sistema de gestión de biblioteca: catálogo con portadas, préstamos y devoluciones por código de estudiante o docente, registro de lectores, inventario por stock, materias, reportes y reglas de préstamo. Diseño color guinda y mostaza con menú lateral. También: control de libros, library management system.">
+<meta name="claude:search" content="Sistema de gestión de biblioteca: catálogo con portadas, préstamos y devoluciones por código de estudiante o docente, registro de lectores y de servicios (lectura, laptops, solvencias, capacitaciones), inventario, reportes y reglas de préstamo. Diseño color guinda y mostaza con menú lateral. También: control de libros, library management system.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Zilla+Slab:wght@500;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f7ece6,#1c1113);--card:light-dark(#fff,#2a1a1d);--soft:light-dark(#f0dfd6,#38242a);--ink:light-dark(#2b1519,#f6e9e4);--mute:light-dark(#71545a,#c3a4a8);--line:light-dark(#e2cbc1,#4a3138);--pri:light-dark(#7a1f2f,#f0a3ae);--prib:light-dark(#7a1f2f,#a5324a);--side:light-dark(#5e1623,#2b0f16);--acc:#f0b429;--ok:light-dark(#1f6b46,#7fd6a8);--okb:light-dark(#dcf1e4,#173c2a);--am:light-dark(#7a5200,#ffd27a);--amb:light-dark(#fdeebf,#463310);--mal:light-dark(#b3261e,#ff9f96);--malb:light-dark(#fde0dc,#501b18);--slab:"Zilla Slab",Rockwell,Georgia,serif}
@@ -52,8 +52,8 @@ main{padding:clamp(18px,3vw,36px) clamp(16px,3vw,40px) 60px;max-width:1320px;wid
 </div>
 
 <style>
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:1px;background:var(--line);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
-.kpis button{border:0;background:var(--card);text-align:left;padding:14px 16px;display:grid;gap:2px;font-size:14px;align-content:start}.kpis button:hover{background:var(--soft)}.kpis b{font:700 34px/1 var(--slab)}.kpis .mal b{color:var(--mal)}.kpis .am b{color:var(--am)}
+.kpis{display:flex;flex-wrap:wrap;gap:1px;background:var(--line);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.kpis button{flex:1 1 118px;border:0;background:var(--card);text-align:left;padding:14px 16px;display:grid;gap:2px;font-size:14px;align-content:start}.kpis button:hover{background:var(--soft)}.kpis b{font:700 34px/1 var(--slab)}.kpis .mal b{color:var(--mal)}.kpis .am b{color:var(--am)}
 .shelf{background:var(--side);border-radius:12px;padding:20px 20px 0;color:#fbe9e4}
 .lomos{display:flex;align-items:flex-end;gap:5px;height:266px;margin-top:14px;overflow-x:auto;overflow-y:hidden}
 .lomo{flex:1 0 46px;max-width:96px;border:0;border-radius:4px 4px 0 0;color:#fff;padding:10px 4px 8px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:6px;box-shadow:inset 6px 0 0 #ffffff1f,inset -5px 0 0 #0000002b;transition:transform .18s;border-top:1px solid #ffffff40}.lomo:hover{transform:translateY(-6px)}
@@ -61,6 +61,9 @@ main{padding:clamp(18px,3vw,36px) clamp(16px,3vw,40px) 60px;max-width:1320px;wid
 .tabla{height:14px;background:#a8653a;margin:0 -20px;border-radius:0 0 12px 12px;box-shadow:inset 0 3px 0 #c98455}
 .c0{background-color:#8c2436}.c1{background-color:#1f5a63}.c2{background-color:#2f4a80}.c3{background-color:#a3441c}.c4{background-color:#7a5209}.c5{background-color:#5d3a70}.c6{background-color:#3f5f2b}.c7{background-color:#9b3560}
 .duo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px}.caja{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:12px;align-content:start}
+.serdos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;align-items:start}
+.serv{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px}.serv legend{font-size:14px;font-weight:600;padding:0 0 6px}.serv label{display:flex;gap:10px;align-items:center;min-height:48px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;font-weight:500;font-size:15px;line-height:1.25;cursor:pointer;transition:background .15s}.serv label:hover{background:var(--soft)}.serv label:has(:checked){background:var(--soft);border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}.serv input{accent-color:var(--pri);width:18px;height:18px;flex:none;margin:0}
+.bar{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:8px 0;font-size:15px;line-height:1.3}.bar i{grid-column:1/-1;height:8px;border-radius:4px;background:var(--prib);min-width:2px}
 .meses{display:flex;gap:12px;align-items:flex-end;height:190px}.meses div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:14px}.meses s{display:block;background:var(--prib);border-radius:5px 5px 0 0;min-height:2px}
 .li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line)}.li:first-child{border:0}.li>div:first-child{flex:1}
 .cat{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(46%,186px),1fr));gap:20px 16px}

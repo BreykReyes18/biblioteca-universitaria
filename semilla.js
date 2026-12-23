@@ -16,6 +16,11 @@ function crearSemilla(hoy) {
   const cid = {};
   categorias.forEach((n, i) => { cid[n] = 'CAT-' + String(i + 1).padStart(2, '0'); out.push(['categorias/' + cid[n], { nombre: n }]); });
 
+  const servicios = ['Lectura de material bibliográfico en físico', 'Lectura de material bibliográfico electrónico de la biblioteca', 'Consulta de material bibliográfico de repositorio institucional', 'Consulta de material bibliográfico en bases de datos', 'Préstamo a domicilio', 'Préstamos de laptops (Equipo pc)', 'Entrega de solvencia', 'Creación de usuarios para acceder a bases de datos con suscripción', 'Capacitación a usuarios', 'Conferencia/taller o equivalente'];
+  servicios.forEach((n, i) => out.push(['servicios/SER-' + String(i + 1).padStart(2, '0'), { nombre: n, orden: i + 1, ...(i === 4 ? { prestamo: true } : {}) }]));
+  const carreras = ['Administración de Empresas', 'Administración de Empresas con énfasis en Entidades Financieras', 'Administración de Empresas con énfasis en Comercio Internacional', 'Administración Turística y Hotelera', 'Arquitectura', 'Ciencias de la Comunicación', 'Contabilidad Pública y Auditoría', 'Derecho', 'Diseño de Modas', 'Diseño Gráfico', 'Ingeniería en Sistemas', 'Lengua Inglesa con énfasis en Educación', 'Mercadeo y Publicidad', 'Psicología', 'Relaciones Internacionales'];
+  carreras.forEach((n, i) => out.push(['carreras/CAR-' + String(i + 1).padStart(2, '0'), { nombre: n }]));
+
   out.push(['config/reglas', { Estudiante: { dias: 7, max: 3, renov: 1 }, Docente: { dias: 15, max: 5, renov: 2 } }]);
   out.push(['config/general', { nombre: 'Biblioteca Universitaria' }]);
 
@@ -137,6 +142,17 @@ function crearSemilla(hoy) {
     out.push(['libros/' + id, libros[id]]);
     out.push(['movimientos/' + id, { items: movs[id].sort((a, b) => a.f < b.f ? -1 : a.f > b.f ? 1 : 0), demo: true }]);
   }
+  // Registros de servicios: día, hora, persona, tipo, sexo, edad, carrera, servicio, libro
+  const G = [
+    ['Paola Andino Mejía', 'F', 19], ['Rigoberto Lanuza Cruz', 'M', 22], ['Ingrid Zamora Pérez', 'F', 21], ['Bayardo Ñurinda Sáenz', 'M', 24], ['Celeste Aburto Roa', 'F', 20], ['Marlon Escoto Vega', 'M', 23],
+    ['Yahoska Pineda Ruiz', 'F', 18], ['Dayana Mercado Solís', 'F', 25], ['Osman Real Torrez', 'M', 20], ['Fabiola Chamorro Gil', 'F', 22]
+  ], doc = [['Néstor Bonilla Paz', 'M', 47], ['Lucía Arróliga Mena', 'F', 39]];
+  const orden = [0, 2, 9, 0, 3, 5, 4, 1, 0, 6, 9, 8, 2, 0, 5, 3, 7, 0, 9, 4, 1, 0, 6, 5, 2, 8, 0, 3], dias = {};
+  orden.forEach((sv, i) => {
+    const prof = i % 7 === 5, g = prof ? doc[i % 2] : G[i * 3 % 10], d = dia(-Math.floor((orden.length - 1 - i) * .75));
+    (dias[d] ||= []).push({ id: 'demo' + i, f: d, h: String(8 + i * 5 % 9).padStart(2, '0') + ':' + String(i * 17 % 60).padStart(2, '0'), nombre: g[0], tipo: prof ? 'Docente' : 'Estudiante', carnet: prof ? 'N/A' : 'EST-' + (2023 + i * 3 % 10 % 4) + '-' + p4(200 + i * 3 % 10), edad: g[2], sexo: g[1] === 'F' ? 'Femenino' : 'Masculino', servicio: 'SER-' + String(sv + 1).padStart(2, '0'), titulo: sv === 0 || sv === 4 ? L[i * 5 % 30][0] : '', carrera: carreras[prof ? i % 2 ? 7 : 10 : i * 3 % 10], por: null, demo: true });
+  });
+  for (const d in dias) out.push(['atenciones/' + d, { items: dias[d] }]);
   out.push(['contadores/ops', cont]);
   return out;
 }

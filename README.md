@@ -1,6 +1,6 @@
 # Biblioteca Universitaria
 
-Demo de un sistema de gestión de biblioteca: catálogo, préstamos y devoluciones por código de estudiante o docente, registro de lectores, inventario por stock, materias, categorías y reportes.
+Demo de un sistema de gestión de biblioteca: catálogo, préstamos y devoluciones por código de estudiante o docente, registro de lectores, registro de servicios (lectura, consultas, laptops, solvencias, capacitaciones), inventario por stock, materias, carreras y reportes.
 
 Todos los libros, autores, ISBN y personas son ficticios.
 

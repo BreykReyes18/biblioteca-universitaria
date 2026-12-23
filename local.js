@@ -7,7 +7,10 @@ window.BIBLIOTECA_LOCAL = true;
   let T;
   const carga = () => { try { return JSON.parse(localStorage.getItem(CLAVE)); } catch { return null; } };
   const guarda = () => { try { localStorage.setItem(CLAVE, JSON.stringify(T)); } catch { } };
-  T = carga() || Object.fromEntries(crearSemilla(hoy)); guarda();
+  T = carga() || Object.fromEntries(crearSemilla(hoy));
+  // Quien ya había abierto la demo recibe las listas nuevas sin perder sus datos
+  if (!Object.keys(T).some(k => k.startsWith('servicios/'))) for (const [r, v] of crearSemilla(hoy)) if (/^(servicios|carreras|atenciones)\//.test(r)) T[r] = v;
+  guarda();
   const oyentes = new Set(), avisa = () => oyentes.forEach(f => f());
   addEventListener('storage', e => { if (e.key === CLAVE) { T = carga() || T; avisa(); } });
   const copia = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
